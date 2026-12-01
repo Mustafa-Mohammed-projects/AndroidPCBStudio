@@ -1,0 +1,64 @@
+package com.pcbstudio.utils
+
+import com.pcbstudio.domain.model.*
+import com.pcbstudio.engine.schematic.*
+
+/** Reads and writes the versioned, line-based `.pcbproj` text format (tab separated). */
+object ProjectCodec {
+    private const val HEADER = "PCBPROJ\t1"
+
+    private fun esc(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+
+    private fun unesc(s: String): String = Regex("""\\(.)""").replace(s) {
+        when (val c = it.groupValues[1]) { "t" -> "\t"; "n" -> "\n"; "r" -> "\r"; else -> c }
+    }
+
+    fun encode(d: Design): String = buildString {
+        fun line(vararg fields: Any) = appendLine(fields.joinToString("\t") { esc(it.toString()) })
+        appendLine(HEADER)
+        line("BOARD", d.boardWidth, d.boardHeight)
+        d.schematic.parts.forEach { line("PART", it.id, it.componentId, it.ref, it.position.x, it.position.y, it.rotation) }
+        d.schematic.wires.forEach { line("WIRE", it.id, it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y) }
+        d.schematic.labels.forEach { line("LABEL", it.id, it.position.x, it.position.y, it.name) }
+        d.layout.forEach { (ref, e) -> line("PLACE", ref, e.at.x, e.at.y, e.rotation) }
+        d.traces.forEach { line("TRACE", it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y, it.width, it.layer, it.net) }
+        d.vias.forEach { line("VIA", it.center.x, it.center.y, it.diameter, it.drill, it.net, it.fromLayer, it.toLayer) }
+    }
+
+    /** @throws IllegalArgumentException for unknown or malformed input. */
+    fun decode(text: String): Design {
+        val lines = text.lines().filter { it.isNotEmpty() }
+        require(lines.firstOrNull() == HEADER) { "Not a PCBPROJ version 1 file" }
+        val parts = mutableListOf<Part>()
+        val wires = mutableListOf<Wire>()
+        val labels = mutableListOf<NetLabel>()
+        val layout = LinkedHashMap<String, LayoutEntry>()
+        val traces = mutableListOf<Trace>()
+        val vias = mutableListOf<Via>()
+        var width = 100.0
+        var height = 80.0
+        for (raw in lines.drop(1)) {
+            val f = raw.split('\t').map(::unesc)
+            fun d(i: Int): Double = f[i].toDouble().also { require(it.isFinite()) { "Bad number" } }
+            fun p(i: Int) = Point(d(i), d(i + 1))
+            try {
+                when (f[0]) {
+                    "BOARD" -> {
+                        width = d(1); height = d(2)
+                        require(width in 1.0..1000.0 && height in 1.0..1000.0) { "Board size out of range" }
+                    }
+                    "PART" -> parts += Part(f[1].toLong(), f[2], f[3], p(4), f[6].toInt())
+                    "WIRE" -> wires += Wire(f[1].toLong(), Segment(p(2), p(4)))
+                    "LABEL" -> labels += NetLabel(f[1].toLong(), p(2), f[4])
+                    "PLACE" -> layout[f[1]] = LayoutEntry(p(2), f[4].toInt())
+                    "TRACE" -> traces += Trace(Segment(p(1), p(3)), d(5), f[6].toInt(), f[7])
+                    "VIA" -> vias += Via(p(1), d(3), d(4), f[5], f[6].toInt(), f[7].toInt())
+                    else -> throw IllegalArgumentException("Unknown record ${f[0]}")
+                }
+            } catch (e: IndexOutOfBoundsException) {
+                throw IllegalArgumentException("Truncated record: ${f[0]}", e)
+            }
+        }
+        return Design(Schematic(parts, wires, labels), layout, traces, vias, width, height)
+    }
+}

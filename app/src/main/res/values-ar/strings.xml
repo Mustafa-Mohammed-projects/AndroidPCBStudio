@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_project">مشروع جديد</string>
+    <string name="import_file">استيراد</string>
+    <string name="duplicate">نسخ</string>
+    <string name="delete">حذف</string>
+    <string name="cancel">إلغاء</string>
+    <string name="confirm_delete">حذف هذا المشروع نهائياً؟</string>
+    <string name="search">بحث</string>
+    <string name="check_pinout">أرجل غير مسماة: راجع النشرة الفنية</string>
+    <string name="back">رجوع</string>
+    <string name="undo">تراجع</string>
+    <string name="redo">إعادة</string>
+    <string name="export">تصدير</string>
+    <string name="schematic">المخطط</string>
+    <string name="pcb">اللوحة</string>
+    <string name="view3d">ثلاثي الأبعاد</string>
+    <string name="simulator">المحاكي</string>
+    <string name="select">تحديد</string>
+    <string name="wire">سلك</string>
+    <string name="component">مكوّن</string>
+    <string name="net_label">اسم الشبكة</string>
+    <string name="measure">قياس</string>
+    <string name="rotate">تدوير</string>
+    <string name="autoroute">توجيه تلقائي</string>
+    <string name="demo_circuit">مثال: مرشح RC بموجة مربعة 100 هرتز</string>
+</resources>

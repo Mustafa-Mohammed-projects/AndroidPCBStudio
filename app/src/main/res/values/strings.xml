@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">AndroidPCBStudio</string>
+    <string name="new_project">New Project</string>
+    <string name="import_file">Import</string>
+    <string name="duplicate">Copy</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm_delete">Delete this project permanently?</string>
+    <string name="search">Search</string>
+    <string name="check_pinout">Unnamed pins: check datasheet</string>
+    <string name="back">Back</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="export">Export</string>
+    <string name="schematic">Schematic</string>
+    <string name="pcb">PCB</string>
+    <string name="view3d">3D</string>
+    <string name="simulator">Simulator</string>
+    <string name="select">Select</string>
+    <string name="wire">Wire</string>
+    <string name="component">Component</string>
+    <string name="net_label">Text / Net label</string>
+    <string name="measure">Measure</string>
+    <string name="rotate">Rotate</string>
+    <string name="autoroute">Autoroute</string>
+    <string name="demo_circuit">Demo: RC low-pass, 100 Hz square wave</string>
+</resources>
