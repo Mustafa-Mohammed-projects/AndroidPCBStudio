@@ -3,9 +3,14 @@ package com.pcbstudio.domain.model
 /** Copper layer index: 0 is Top, `copperLayers - 1` is Bottom. */
 typealias Layer = Int
 
+/** Pad outline. */
+enum class PadShape { ROUND, RECT }
+
 /**
- * A copper pad in absolute board coordinates. Pads are modelled as circles for routing and DRC.
+ * A copper pad in absolute board coordinates.
+ * For routing and DRC every pad is a circle of [radius]; square pads use the circumscribed circle, which is conservative.
  * @property drill hole diameter; 0 means SMD (present only on [layer]).
+ * @property diameter pad size (the side of a square pad).
  */
 data class Pad(
     val id: String,
@@ -14,7 +19,11 @@ data class Pad(
     val net: String?,
     val drill: Double = 0.0,
     val layer: Layer = 0,
+    val shape: PadShape = PadShape.ROUND,
 ) {
+    /** Radius used for clearance checks. */
+    val radius: Double get() = if (shape == PadShape.RECT) diameter * 0.70711 else diameter / 2
+
     /** True when the pad has a plated hole and therefore exists on every copper layer. */
     val isThroughHole: Boolean get() = drill > 0.0
 

@@ -5,7 +5,17 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pcbstudio.data.settings.AppSettings
+import com.pcbstudio.data.settings.SettingsRepository
+import com.pcbstudio.domain.graphics.Palette
+import com.pcbstudio.domain.graphics.boundsOf
 import com.pcbstudio.domain.model.Board
+import com.pcbstudio.engine.library.ComponentLibrary
+import com.pcbstudio.engine.render2d.PcbScene
+import com.pcbstudio.engine.render2d.PcbStyle
+import com.pcbstudio.engine.render2d.SchematicScene
+import com.pcbstudio.engine.render2d.SvgExporter
+import com.pcbstudio.domain.graphics.Bounds
 import com.pcbstudio.domain.model.Design
 import com.pcbstudio.domain.repository.ProjectRepository
 import com.pcbstudio.domain.usecase.DesignUseCases
@@ -39,6 +49,7 @@ data class EditorState(
     val design: Design = Design(),
     val board: Board? = null,
     val violations: List<Violation> = emptyList(),
+    val name: String = "",
     val loaded: Boolean = false,
     val busy: Boolean = false,
     val canUndo: Boolean = false,
@@ -50,6 +61,7 @@ data class EditorState(
 enum class ExportType(val fileName: String) {
     FABRICATION("fabrication.zip"), BOM("bom.csv"), PLACEMENT("pick-and-place.csv"),
     PROJECT("design.pcbproj"), GLB("board.glb"), STL("board.stl"),
+    SCHEMATIC_SVG("schematic.svg"), BOARD_SVG("board.svg"),
 }
 
 /** Owns the open design, its undo history, background DRC and saving. */
@@ -59,7 +71,9 @@ class EditorViewModel @Inject constructor(
     private val repository: ProjectRepository,
     private val drc: DesignRuleChecker,
     private val gerber: GerberExporter,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
+    val settings = settingsRepository.settings
     private val id: Long = checkNotNull(savedState["id"])
     private var history = History(Design())
     private var analysis: Job? = null
@@ -69,8 +83,11 @@ class EditorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            runCatching { repository.load(id) }
-                .onSuccess { history = History(it); publish(it); mutable.update { s -> s.copy(loaded = true) } }
+            runCatching { repository.load(id) to repository.name(id) }
+                .onSuccess { (design, name) ->
+                    history = History(design); publish(design)
+                    mutable.update { s -> s.copy(loaded = true, name = name) }
+                }
                 .onFailure { e -> mutable.update { it.copy(message = e.message) } }
         }
     }
@@ -85,6 +102,21 @@ class EditorViewModel @Inject constructor(
     fun editSchematic(change: (Schematic) -> Schematic) = edit { d ->
         val next = change(d.schematic)
         if (next == d.schematic) d else d.copy(schematic = next, traces = emptyList(), vias = emptyList())
+    }
+
+    /** Names the project (shown in the title bar and printed on the board silkscreen). */
+    fun rename(name: String) {
+        val clean = name.trim().take(40)
+        if (clean.isEmpty()) return
+        mutable.update { it.copy(name = clean) }
+        viewModelScope.launch { runCatching { repository.rename(id, clean) } }
+    }
+
+    /** Moves a part on the schematic and drags its wires with it (one undo step). */
+    fun movePart(partId: Long, to: com.pcbstudio.domain.model.Point) = edit { d ->
+        DesignUseCases.movePartWithWires(d, partId, to).let { moved ->
+            if (moved.schematic == d.schematic) d else moved.copy(traces = emptyList(), vias = emptyList())
+        }
     }
 
     fun undo() { if (!state.value.busy) commit(history.undo()) }
@@ -141,12 +173,24 @@ class EditorViewModel @Inject constructor(
                         ExportType.PROJECT -> ProjectCodec.encode(design).toByteArray()
                         ExportType.GLB -> ModelExporter.glb(MeshFactory.board(board))
                         ExportType.STL -> ModelExporter.stl(MeshFactory.board(board))
+                        ExportType.SCHEMATIC_SVG -> {
+                            val shapes = SchematicScene.build(design.schematic, ComponentLibrary::byId)
+                            SvgExporter.export(shapes, boundsOf(shapes).expand(6.0), Palette.PAPER).toByteArray()
+                        }
+                        ExportType.BOARD_SVG -> {
+                            val cfg: AppSettings = settings.value
+                            val style = PcbStyle(color = cfg.boardColor, finish = cfg.finish)
+                            val shapes = PcbScene.build(board, DesignUseCases.placements(design), style, state.value.name)
+                            SvgExporter.export(shapes, Bounds(-3.0, -3.0, board.width + 4, board.height + 4), Palette.PAPER, background = null, scale = 12.0).toByteArray()
+                        }
                     }
                 }
                 writeBytes(context, uri, bytes)
             }.onFailure { e -> mutable.update { it.copy(message = e.message) } }
         }
     }
+
+    fun updateSettings(change: (AppSettings) -> AppSettings) = settingsRepository.update(change)
 
     fun dismissMessage() = mutable.update { it.copy(message = null) }
 }

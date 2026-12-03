@@ -16,7 +16,7 @@ object BoardBuilder {
                 val local = if (part.bottom) Point(-fp.offset.x, fp.offset.y) else fp.offset
                 val key = "${part.ref}.${fp.number}"
                 Pad(key, part.at + local.rotate(part.rotation), fp.diameter, netOf[key], fp.drill,
-                    if (part.bottom) copperLayers - 1 else 0)
+                    if (part.bottom) copperLayers - 1 else 0, fp.shape)
             }
         }
     }

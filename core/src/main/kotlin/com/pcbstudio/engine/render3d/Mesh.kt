@@ -75,15 +75,15 @@ object MeshFactory {
     }
 
     /** Substrate plus top and bottom copper. Inner layers are hidden inside the substrate. */
-    fun board(board: Board, thickness: Double = 1.6): List<Mesh> {
-        val out = mutableListOf(box(0.0, -thickness, 0.0, board.width, thickness, board.height, 0x0B6B3A))
+    fun board(board: Board, thickness: Double = 1.6, maskRgb: Int = 0x0B6B3A, traceRgb: Int = 0xC9A227, padRgb: Int = 0xD4AF37): List<Mesh> {
+        val out = mutableListOf(box(0.0, -thickness, 0.0, board.width, thickness, board.height, maskRgb))
         fun surface(layer: Int) = if (layer == 0) 0.0 else -thickness - 0.035
         board.traces.filter { it.layer == 0 || it.layer == board.copperLayers - 1 }.forEach {
-            out += strip(it.segment, it.width, surface(it.layer), 0xC9A227)
+            out += strip(it.segment, it.width, surface(it.layer), traceRgb)
         }
         board.pads.forEach { p ->
             for (l in listOf(0, board.copperLayers - 1)) if (p.isOn(l)) {
-                out += cylinder(p.center.x, surface(l), p.center.y, p.diameter / 2, 0.04, 0xD4AF37, 16)
+                out += cylinder(p.center.x, surface(l), p.center.y, p.diameter / 2, 0.04, padRgb, 16)
             }
         }
         return out

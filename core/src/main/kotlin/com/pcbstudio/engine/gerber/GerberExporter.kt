@@ -38,10 +38,11 @@ class GerberExporter {
     private fun num(v: Double): String = (v * 1_000_000).roundToLong().toString()
     private fun xy(p: Point) = "X${num(p.x)}Y${num(p.y)}"
     private fun mm(v: Double) = String.format(Locale.US, "%.6f", v)
+    private fun padSpec(shape: PadShape, d: Double) = if (shape == PadShape.RECT) "R,${mm(d)}X${mm(d)}" else "C,${mm(d)}"
 
     private class Apertures {
         val codes = LinkedHashMap<String, Int>()
-        fun code(diameter: String): Int = codes.getOrPut(diameter) { 10 + codes.size }
+        fun code(spec: String): Int = codes.getOrPut(spec) { 10 + codes.size }
     }
 
     private fun document(function: String, apertures: Apertures, body: String): String = buildString {
@@ -49,7 +50,7 @@ class GerberExporter {
         appendLine("%TF.FileFunction,$function*%")
         appendLine("%FSLAX46Y46*%")
         appendLine("%MOMM*%")
-        apertures.codes.forEach { (d, c) -> appendLine("%ADD${c}C,$d*%") }
+        apertures.codes.forEach { (spec, c) -> appendLine("%ADD$c$spec*%") }
         appendLine("%LPD*%")
         appendLine("G01*")
         append(body)
@@ -60,14 +61,14 @@ class GerberExporter {
         val ap = Apertures()
         val body = buildString {
             board.traces.filter { it.layer == layer }.forEach {
-                appendLine("D${ap.code(mm(it.width))}*")
+                appendLine("D${ap.code("C," + mm(it.width))}*")
                 appendLine("${xy(it.segment.a)}D02*")
                 appendLine("${xy(it.segment.b)}D01*")
             }
-            val flashes = board.pads.filter { it.isOn(layer) }.map { it.diameter to it.center } +
-                board.vias.filter { it.isOn(layer) }.map { it.diameter to it.center }
-            flashes.forEach { (d, c) ->
-                appendLine("D${ap.code(mm(d))}*")
+            val flashes = board.pads.filter { it.isOn(layer) }.map { (padSpec(it.shape, it.diameter)) to it.center } +
+                board.vias.filter { it.isOn(layer) }.map { ("C," + mm(it.diameter)) to it.center }
+            flashes.forEach { (spec, c) ->
+                appendLine("D${ap.code(spec)}*")
                 appendLine("${xy(c)}D03*")
             }
         }
@@ -80,7 +81,7 @@ class GerberExporter {
         // SMD pads are only opened on their own side. Vias stay tented.
         val body = buildString {
             board.pads.filter { it.isOn(layer) }.forEach {
-                appendLine("D${ap.code(mm(it.diameter + 2 * expansion))}*")
+                appendLine("D${ap.code(padSpec(it.shape, it.diameter + 2 * expansion))}*")
                 appendLine("${xy(it.center)}D03*")
             }
         }
@@ -89,7 +90,7 @@ class GerberExporter {
 
     private fun outline(board: Board): String {
         val ap = Apertures()
-        val code = ap.code(mm(0.1))
+        val code = ap.code("C," + mm(0.1))
         val corners = listOf(
             Point(0.0, 0.0), Point(board.width, 0.0), Point(board.width, board.height),
             Point(0.0, board.height), Point(0.0, 0.0),

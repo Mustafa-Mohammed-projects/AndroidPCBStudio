@@ -23,12 +23,12 @@ import kotlinx.coroutines.withContext
 
 /** Interactive OpenGL ES 3.0 preview: one finger orbits, pinch zooms. */
 @Composable
-fun Viewer3DScreen(board: Board, design: Design) {
+fun Viewer3DScreen(board: Board, design: Design, maskRgb: Int = 0x0B6B3A, traceRgb: Int = 0xC9A227, padRgb: Int = 0xD4AF37) {
     var meshes by remember { mutableStateOf<List<Mesh>>(emptyList()) }
     var view by remember { mutableStateOf<BoardGlView?>(null) }
-    LaunchedEffect(board, design) {
+    LaunchedEffect(board, design, maskRgb, traceRgb, padRgb) {
         meshes = withContext(Dispatchers.Default) {
-            MeshFactory.board(board) + DesignUseCases.placements(design).flatMap { p ->
+            MeshFactory.board(board, maskRgb = maskRgb, traceRgb = traceRgb, padRgb = padRgb) + DesignUseCases.placements(design).flatMap { p ->
                 MeshFactory.component(p.component).map { placeMesh(it, p.at.x, p.at.y, p.rotation) }
             }
         }

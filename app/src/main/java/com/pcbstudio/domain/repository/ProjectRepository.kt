@@ -15,4 +15,6 @@ interface ProjectRepository {
     suspend fun save(id: Long, design: Design)
     suspend fun duplicate(id: Long, newName: String): Long
     suspend fun delete(id: Long)
+    suspend fun rename(id: Long, name: String)
+    suspend fun name(id: Long): String
 }

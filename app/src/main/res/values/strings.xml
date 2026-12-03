@@ -25,4 +25,49 @@
     <string name="rotate">Rotate</string>
     <string name="autoroute">Autoroute</string>
     <string name="demo_circuit">Demo: RC low-pass, 100 Hz square wave</string>
+
+    <string name="project_name">Project name</string>
+    <string name="create">Create</string>
+    <string name="rename">Rename</string>
+    <string name="save">Save</string>
+    <string name="no_projects_title">No projects yet</string>
+    <string name="no_projects_body">Create your first circuit: draw the schematic, then lay out and route the board.</string>
+    <string name="settings">Settings</string>
+    <string name="board_color">Board colour</string>
+    <string name="finish">Pad finish</string>
+    <string name="sheet_theme">Schematic sheet</string>
+    <string name="show_grid">Show grid</string>
+    <string name="finish_gold">Gold (ENIG)</string>
+    <string name="finish_silver">Silver (HASL)</string>
+    <string name="sheet_auto">Follow system</string>
+    <string name="sheet_paper">Paper</string>
+    <string name="sheet_dark">Dark</string>
+    <string name="color_green">Green</string><string name="color_blue">Blue</string><string name="color_black">Black</string>
+    <string name="color_red">Red</string><string name="color_purple">Purple</string><string name="color_white">White</string><string name="color_yellow">Yellow</string>
+    <string name="fit">Fit to view</string>
+    <string name="realistic">Realistic</string>
+    <string name="layout">Layout</string>
+    <string name="ratsnest">Ratsnest</string>
+    <string name="silk">Silkscreen</string>
+    <string name="parts_on_board">Components</string>
+    <string name="top">Top</string>
+    <string name="bottom">Bottom</string>
+    <string name="drc_clean">No design-rule errors</string>
+    <string name="drc_count">%1$d design-rule problems</string>
+    <string name="tool_hint_select">Tap to select, drag to move, long-press to delete</string>
+    <string name="tool_hint_wire">Drag from a pin or point to draw a wire</string>
+    <string name="tool_hint_component">Tap the sheet to place %1$s</string>
+    <string name="tool_hint_text">Tap to place a net label</string>
+    <string name="tool_hint_measure">Drag to measure a distance</string>
+    <string name="pick_component">Pick a component first</string>
+    <string name="components_count">%1$d components</string>
+    <string name="all">All</string>
+    <string name="open_library">Components</string>
+    <string name="untitled">Untitled</string>
+    <string name="cat_resistor">Resistors</string><string name="cat_capacitor">Capacitors</string><string name="cat_inductor">Inductors</string>
+    <string name="cat_diode">Diodes &amp; LEDs</string><string name="cat_transistor">Transistors</string><string name="cat_ic">ICs</string>
+    <string name="cat_module">Modules</string><string name="cat_connector">Connectors</string><string name="cat_crystal">Crystals</string>
+    <string name="cat_relay">Relays</string><string name="cat_transformer">Transformers</string><string name="cat_sensor">Sensors</string>
+    <string name="cat_display">Displays</string><string name="cat_switch">Switches</string><string name="cat_misc">Misc</string>
+    <string name="cat_power">Power &amp; ground</string><string name="cat_source">Sources</string><string name="cat_opto">Optocouplers</string><string name="cat_motor">Motors</string>
 </resources>

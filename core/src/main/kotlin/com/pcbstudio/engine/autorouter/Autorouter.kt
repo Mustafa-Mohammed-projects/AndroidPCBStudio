@@ -164,7 +164,7 @@ class Autorouter(
         }
         for (l in 0 until board.copperLayers) {
             board.pads.filter { it.net != net && it.isOn(l) }
-                .forEach { stamp(Segment(it.center, it.center), it.diameter / 2, l) }
+                .forEach { stamp(Segment(it.center, it.center), it.radius, l) }
             board.traces.filter { it.net != net && it.layer == l }
                 .forEach { stamp(it.segment, it.width / 2, l) }
             board.vias.filter { it.net != net && it.isOn(l) }

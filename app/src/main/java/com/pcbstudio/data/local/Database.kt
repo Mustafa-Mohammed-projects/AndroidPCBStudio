@@ -36,6 +36,12 @@ interface ProjectDao {
     @Query("UPDATE projects SET content = :content, updatedAt = :time WHERE id = :id")
     suspend fun updateContent(id: Long, content: String, time: Long)
 
+    @Query("UPDATE projects SET name = :name WHERE id = :id")
+    suspend fun rename(id: Long, name: String)
+
+    @Query("SELECT name FROM projects WHERE id = :id")
+    suspend fun name(id: Long): String?
+
     @Query("DELETE FROM projects WHERE id = :id")
     suspend fun delete(id: Long)
 }

@@ -33,4 +33,8 @@ class RoomProjectRepository @Inject constructor(private val dao: ProjectDao) : P
     override suspend fun duplicate(id: Long, newName: String) = create(newName, load(id))
 
     override suspend fun delete(id: Long) = dao.delete(id)
+
+    override suspend fun rename(id: Long, name: String) = dao.rename(id, name.trim().ifEmpty { "Untitled" })
+
+    override suspend fun name(id: Long): String = dao.name(id) ?: ""
 }

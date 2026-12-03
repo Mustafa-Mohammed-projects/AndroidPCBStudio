@@ -15,7 +15,7 @@ fun interface DrcRule {
 }
 
 /** A copper item reduced to a thick segment, which unifies pads, traces and vias. */
-private data class Copper(
+internal data class Copper(
     val shape: Segment,
     val radius: Double,
     val net: String?,
@@ -26,10 +26,10 @@ private data class Copper(
     fun sharesLayer(o: Copper): Boolean = layers.any { it in o.layers }
 }
 
-private fun Board.copper(): List<Copper> {
+internal fun Board.copper(): List<Copper> {
     val all = (0 until copperLayers).toSet()
     return pads.map { p ->
-        Copper(Segment(p.center, p.center), p.diameter / 2, p.net, all.filter { p.isOn(it) }.toSet(), "pad ${p.id}")
+        Copper(Segment(p.center, p.center), p.radius, p.net, all.filter { p.isOn(it) }.toSet(), "pad ${p.id}")
     } + traces.map { Copper(it.segment, it.width / 2, it.net, setOf(it.layer), "trace ${it.net}") } +
         vias.map { v ->
             Copper(Segment(v.center, v.center), v.diameter / 2, v.net, all.filter { v.isOn(it) }.toSet(), "via ${v.net}")

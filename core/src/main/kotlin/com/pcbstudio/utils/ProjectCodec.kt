@@ -18,7 +18,7 @@ object ProjectCodec {
         appendLine(HEADER)
         line("BOARD", d.boardWidth, d.boardHeight)
         d.schematic.parts.forEach { line("PART", it.id, it.componentId, it.ref, it.position.x, it.position.y, it.rotation) }
-        d.schematic.wires.forEach { line("WIRE", it.id, it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y) }
+        d.schematic.wires.forEach { line("WIRE", it.id, it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y, it.group) }
         d.schematic.labels.forEach { line("LABEL", it.id, it.position.x, it.position.y, it.name) }
         d.layout.forEach { (ref, e) -> line("PLACE", ref, e.at.x, e.at.y, e.rotation) }
         d.traces.forEach { line("TRACE", it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y, it.width, it.layer, it.net) }
@@ -48,7 +48,7 @@ object ProjectCodec {
                         require(width in 1.0..1000.0 && height in 1.0..1000.0) { "Board size out of range" }
                     }
                     "PART" -> parts += Part(f[1].toLong(), f[2], f[3], p(4), f[6].toInt())
-                    "WIRE" -> wires += Wire(f[1].toLong(), Segment(p(2), p(4)))
+                    "WIRE" -> wires += Wire(f[1].toLong(), Segment(p(2), p(4)), f.getOrNull(6)?.toLong() ?: f[1].toLong())
                     "LABEL" -> labels += NetLabel(f[1].toLong(), p(2), f[4])
                     "PLACE" -> layout[f[1]] = LayoutEntry(p(2), f[4].toInt())
                     "TRACE" -> traces += Trace(Segment(p(1), p(3)), d(5), f[6].toInt(), f[7])

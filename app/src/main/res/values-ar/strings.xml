@@ -24,4 +24,49 @@
     <string name="rotate">تدوير</string>
     <string name="autoroute">توجيه تلقائي</string>
     <string name="demo_circuit">مثال: مرشح RC بموجة مربعة 100 هرتز</string>
+
+    <string name="project_name">اسم المشروع</string>
+    <string name="create">إنشاء</string>
+    <string name="rename">إعادة تسمية</string>
+    <string name="save">حفظ</string>
+    <string name="no_projects_title">لا توجد مشاريع بعد</string>
+    <string name="no_projects_body">أنشئ أول دائرة: ارسم المخطط ثم رتّب اللوحة ووجّه المسارات.</string>
+    <string name="settings">الإعدادات</string>
+    <string name="board_color">لون اللوحة</string>
+    <string name="finish">طلاء الوسادات</string>
+    <string name="sheet_theme">ورقة المخطط</string>
+    <string name="show_grid">إظهار الشبكة</string>
+    <string name="finish_gold">ذهبي (ENIG)</string>
+    <string name="finish_silver">فضي (HASL)</string>
+    <string name="sheet_auto">حسب النظام</string>
+    <string name="sheet_paper">ورقي</string>
+    <string name="sheet_dark">داكن</string>
+    <string name="color_green">أخضر</string><string name="color_blue">أزرق</string><string name="color_black">أسود</string>
+    <string name="color_red">أحمر</string><string name="color_purple">بنفسجي</string><string name="color_white">أبيض</string><string name="color_yellow">أصفر</string>
+    <string name="fit">ملاءمة العرض</string>
+    <string name="realistic">واقعي</string>
+    <string name="layout">تصميم</string>
+    <string name="ratsnest">خطوط الاتصال</string>
+    <string name="silk">الكتابة على اللوحة</string>
+    <string name="parts_on_board">المكونات</string>
+    <string name="top">علوي</string>
+    <string name="bottom">سفلي</string>
+    <string name="drc_clean">لا توجد أخطاء في قواعد التصميم</string>
+    <string name="drc_count">%1$d مشكلة في قواعد التصميم</string>
+    <string name="tool_hint_select">اضغط للتحديد، اسحب للتحريك، اضغط مطولاً للحذف</string>
+    <string name="tool_hint_wire">اسحب من رجل أو نقطة لرسم سلك</string>
+    <string name="tool_hint_component">اضغط على الورقة لوضع %1$s</string>
+    <string name="tool_hint_text">اضغط لوضع اسم شبكة</string>
+    <string name="tool_hint_measure">اسحب لقياس المسافة</string>
+    <string name="pick_component">اختر مكوّناً أولاً</string>
+    <string name="components_count">%1$d مكوّن</string>
+    <string name="all">الكل</string>
+    <string name="open_library">المكونات</string>
+    <string name="untitled">بدون اسم</string>
+    <string name="cat_resistor">مقاومات</string><string name="cat_capacitor">مكثفات</string><string name="cat_inductor">ملفات</string>
+    <string name="cat_diode">ثنائيات وLED</string><string name="cat_transistor">ترانزستورات</string><string name="cat_ic">دوائر متكاملة</string>
+    <string name="cat_module">وحدات</string><string name="cat_connector">موصلات</string><string name="cat_crystal">بلورات</string>
+    <string name="cat_relay">ريليهات</string><string name="cat_transformer">محولات</string><string name="cat_sensor">حساسات</string>
+    <string name="cat_display">شاشات</string><string name="cat_switch">مفاتيح</string><string name="cat_misc">متفرقات</string>
+    <string name="cat_power">طاقة وأرضي</string><string name="cat_source">مصادر</string><string name="cat_opto">عازلات ضوئية</string><string name="cat_motor">محركات</string>
 </resources>

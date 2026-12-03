@@ -211,14 +211,17 @@ class SchematicTest {
 class LibraryAndModelTest {
     @Test fun hasOverTwoHundredCompleteUniqueParts() {
         val all = ComponentLibrary.components()
-        assertTrue("only ${all.size}", all.size >= 200)
+        assertTrue("only ${all.size}", all.size >= 300)
         assertEquals(all.size, all.map { it.id }.toSet().size)
         assertEquals(Category.values().toSet(), all.map { it.category }.toSet())
-        all.forEach { c ->
-            assertEquals(c.id, c.footprint.pads.size, c.symbol.pins.size)
+        all.filter { it.isPhysical }.forEach { c ->
+            // Symbols may omit unused pins (offset nulls, NC) but never invent pins.
+            val pads = c.footprint.pads.map { it.number }.toSet()
+            assertTrue(c.id, c.symbol.pins.isNotEmpty() && c.symbol.pins.all { it.number in pads })
             assertTrue(c.datasheetUrl.startsWith("https://"))
             assertTrue(MeshFactory.component(c).all { it.vertexCount > 0 })
         }
+        all.filter { !it.isPhysical }.forEach { assertEquals(it.id, 1, it.symbol.pins.size); assertNotNull(it.powerNet) }
     }
 
     @Test fun searchFilters() {
