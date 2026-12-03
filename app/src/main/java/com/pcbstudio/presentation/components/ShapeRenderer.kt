@@ -42,13 +42,15 @@ fun DrawScope.drawShapes(shapes: List<Shape>, palette: Palette, pixelsPerMm: Flo
                 for (i in 1 until s.points.size) lineTo(s.points[i].x.toFloat(), s.points[i].y.toFloat())
                 if (s.closed) close()
             }
-            if (s.closed && s.fill != null) drawPath(path, col(s.fill))
-            if (s.stroke != null) drawPath(path, col(s.stroke),
+            val fill = s.fill; val stroke = s.stroke
+            if (s.closed && fill != null) drawPath(path, col(fill))
+            if (stroke != null) drawPath(path, col(stroke),
                 style = Stroke(s.width.toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         is CircleShape -> {
-            if (s.fill != null) drawCircle(col(s.fill), s.radius.toFloat(), s.center.toOffset())
-            if (s.stroke != null) drawCircle(col(s.stroke), s.radius.toFloat(), s.center.toOffset(), style = Stroke(s.width.toFloat()))
+            val fill = s.fill; val stroke = s.stroke
+            if (fill != null) drawCircle(col(fill), s.radius.toFloat(), s.center.toOffset())
+            if (stroke != null) drawCircle(col(stroke), s.radius.toFloat(), s.center.toOffset(), style = Stroke(s.width.toFloat()))
         }
         is TextShape -> drawIntoCanvas { canvas ->
             val native = canvas.nativeCanvas

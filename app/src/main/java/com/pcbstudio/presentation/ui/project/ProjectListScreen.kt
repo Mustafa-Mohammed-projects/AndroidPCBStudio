@@ -118,7 +118,7 @@ fun ProjectListScreen(onOpen: (Long) -> Unit, viewModel: ProjectListViewModel = 
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                { creating = true },
+                onClick = { creating = true },
                 icon = { Icon(AppIcons.Add, null) },
                 text = { Text(stringResource(R.string.new_project)) },
             )
