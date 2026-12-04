@@ -26,7 +26,7 @@ class BoardGlView(context: Context) : GLSurfaceView(context) {
     private var shown: List<Mesh>? = null
     private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            queueEvent { renderer.zoom = (renderer.zoom / detector.scaleFactor).coerceIn(0.1f, 4f) }
+            queueEvent { renderer.zoom = (renderer.zoom / detector.scaleFactor).coerceIn(MIN_ZOOM, MAX_ZOOM) }
             requestRender()
             return true
         }
@@ -36,6 +36,26 @@ class BoardGlView(context: Context) : GLSurfaceView(context) {
         setEGLContextClientVersion(3)
         setRenderer(renderer)
         renderMode = RENDERMODE_WHEN_DIRTY
+    }
+
+    /** Zooms by [factor] (> 1 moves closer) from the +/- buttons. */
+    fun zoomBy(factor: Float) {
+        queueEvent { renderer.zoom = (renderer.zoom / factor).coerceIn(MIN_ZOOM, MAX_ZOOM) }
+        requestRender()
+    }
+
+    /** Back to the default angle and distance. */
+    fun resetView() {
+        queueEvent { renderer.yaw = 0.6f; renderer.pitch = 0.8f; renderer.zoom = 1f }
+        requestRender()
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
+            zoomBy(if (event.getAxisValue(MotionEvent.AXIS_VSCROLL) > 0) 1.15f else 1f / 1.15f)
+            return true
+        }
+        return super.onGenericMotionEvent(event)
     }
 
     /** Replaces the scene. */
@@ -64,6 +84,9 @@ class BoardGlView(context: Context) : GLSurfaceView(context) {
         return true
     }
 }
+
+private const val MIN_ZOOM = 0.05f
+private const val MAX_ZOOM = 8f
 
 private class BoardRenderer : GLSurfaceView.Renderer {
     var yaw = 0.6f
@@ -110,7 +133,7 @@ private class BoardRenderer : GLSurfaceView.Renderer {
         val mvp = FloatArray(16)
         Matrix.setLookAtM(view, 0, cx + radius * cos(pitch) * sin(yaw), radius * sin(pitch),
             cz + radius * cos(pitch) * cos(yaw), cx, 0f, cz, 0f, 1f, 0f)
-        Matrix.perspectiveM(projection, 0, 40f, aspect, 1f, radius * 4)
+        Matrix.perspectiveM(projection, 0, 40f, aspect, max(0.05f, radius * 0.02f), radius * 6)
         Matrix.multiplyMM(mvp, 0, projection, 0, view, 0)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(program, "uMvp"), 1, false, mvp, 0)
         val color = GLES30.glGetUniformLocation(program, "uColor")

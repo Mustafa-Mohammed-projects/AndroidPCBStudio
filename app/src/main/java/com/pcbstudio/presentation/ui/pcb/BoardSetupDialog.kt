@@ -16,7 +16,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.pcbstudio.domain.model.Pour
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,12 +52,52 @@ fun BoardSetupDialog(
     layerName: (Int) -> String,
     onDismiss: () -> Unit,
 ) {
+    var shape by remember { mutableStateOf(RoutingUseCases.BoardShape.RECTANGLE) }
+    var wText by remember { mutableStateOf(design.boardWidth.toString().removeSuffix(".0")) }
+    var hText by remember { mutableStateOf(design.boardHeight.toString().removeSuffix(".0")) }
+    var rText by remember { mutableStateOf("4") }
+    var sizeError by remember { mutableStateOf(false) }
     val nets = remember(design.schematic, design.layout) { RoutingUseCases.namedNets(design) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.board_setup)) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                SectionTitle(stringResource(R.string.board_shape))
+                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        RoutingUseCases.BoardShape.RECTANGLE to R.string.shape_rect, RoutingUseCases.BoardShape.ROUNDED to R.string.shape_rounded,
+                        RoutingUseCases.BoardShape.CIRCLE to R.string.shape_circle, RoutingUseCases.BoardShape.L_SHAPE to R.string.shape_l,
+                    ).forEach { (sh, label) -> FilterChip(shape == sh, { shape = sh }, { Text(stringResource(label)) }) }
+                }
+                val number = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(wText, { wText = it; sizeError = false },
+                        Modifier.weight(1f), label = { Text(stringResource(if (shape == RoutingUseCases.BoardShape.CIRCLE) R.string.diameter_mm else R.string.width_mm)) },
+                        singleLine = true, keyboardOptions = number, isError = sizeError)
+                    if (shape != RoutingUseCases.BoardShape.CIRCLE) OutlinedTextField(hText, { hText = it; sizeError = false },
+                        Modifier.weight(1f), label = { Text(stringResource(R.string.height_mm)) }, singleLine = true, keyboardOptions = number, isError = sizeError)
+                    if (shape == RoutingUseCases.BoardShape.ROUNDED) OutlinedTextField(rText, { rText = it },
+                        Modifier.weight(1f), label = { Text(stringResource(R.string.corner_radius)) }, singleLine = true, keyboardOptions = number)
+                }
+                if (sizeError) Text(stringResource(R.string.err_bad_size), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton({
+                    val w = wText.replace(',', '.').toDoubleOrNull() ?: Double.NaN
+                    val h = if (shape == RoutingUseCases.BoardShape.CIRCLE) w else hText.replace(',', '.').toDoubleOrNull() ?: Double.NaN
+                    val r = rText.replace(',', '.').toDoubleOrNull() ?: 4.0
+                    val res = RoutingUseCases.applyShape(design, shape, w, h, r)
+                    sizeError = !res.ok
+                    if (res.ok) onEdit { RoutingUseCases.applyShape(it, shape, w, h, r).design }
+                }, Modifier.fillMaxWidth().padding(top = 6.dp)) { Text(stringResource(R.string.apply)) }
+                Text(stringResource(R.string.shape_hint), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                SectionTitle(stringResource(R.string.default_trace_color))
+                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                    ColorSwatch(null, design.traceColor == null) { onEdit { RoutingUseCases.setTraceColor(it, null) } }
+                    TraceColors.forEach { c -> ColorSwatch(c, design.traceColor == c) { onEdit { RoutingUseCases.setTraceColor(it, c) } } }
+                }
+
                 SectionTitle(stringResource(R.string.stackup))
                 Text(stringResource(R.string.thickness_mm), style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
@@ -66,16 +113,18 @@ fun BoardSetupDialog(
                 }
 
                 SectionTitle(stringResource(R.string.pours))
-                if (nets.isEmpty()) Text(stringResource(R.string.need_named_nets), style = MaterialTheme.typography.bodySmall)
                 layers.forEach { l ->
+                    val current = design.pours.firstOrNull { it.layer == l }?.net
                     Text(layerName(l), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium)
                     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                        FilterChip(current == null, { onEdit { RoutingUseCases.setPour(it, l, null) } }, { Text(stringResource(R.string.pour_none)) })
+                        FilterChip(current == Pour.FLOATING, { onEdit { RoutingUseCases.setPour(it, l, Pour.FLOATING) } }, { Text(stringResource(R.string.pour_floating)) })
                         nets.forEach { n ->
-                            FilterChip(design.pours.any { it.layer == l && it.net == n }, { onEdit { RoutingUseCases.togglePour(it, l, n) } }, { Text(n) })
+                            FilterChip(current == n, { onEdit { RoutingUseCases.setPour(it, l, n) } }, { Text(n) })
                         }
                     }
                 }
-                if (nets.isNotEmpty()) Text(stringResource(R.string.pour_note), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(R.string.pour_note), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 SectionTitle(stringResource(R.string.net_rules))

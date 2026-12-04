@@ -144,6 +144,81 @@ object RoutingUseCases {
         return design.copy(pours = design.pours + Pour(layer, net))
     }
 
+    /**
+     * Sets the pour of [layer]: a net name pours that net, [Pour.FLOATING] pours copper connected to nothing,
+     * and null removes the pour. A layer holds at most one pour.
+     */
+    fun setPour(design: Design, layer: Int, net: String?): Design {
+        val others = design.pours.filter { it.layer != layer }
+        if (net == null) return design.copy(pours = others)
+        if (layer !in 0 until design.boardLayers) return design
+        if (design.copperLayers == 1 && layer != design.boardLayers - 1) return design
+        return design.copy(pours = others + Pour(layer, net))
+    }
+
+    // ---- Trace style -------------------------------------------------------------------------------------------
+
+    /** Index of the trace nearest to [p] within reach, preferring the top layer, or -1. */
+    fun traceAt(design: Design, p: Point, reach: Double = 0.8): Int =
+        design.traces.indices.filter { design.traces[it].segment.distanceTo(p) <= maxOf(design.traces[it].width / 2, reach) }
+            .minWithOrNull(compareBy({ design.traces[it].segment.distanceTo(p) }, { design.traces[it].layer }))
+            ?: -1
+
+    /**
+     * Changes the width and/or colour of trace [index]; with [wholeNet] every trace of the same net changes.
+     * [color] null keeps the colour, [clearColor] removes a custom colour. [EditResult.warning] is "clearance" when
+     * a wider trace now sits too close to other copper.
+     */
+    fun styleTrace(design: Design, index: Int, width: Double? = null, color: Int? = null, clearColor: Boolean = false, wholeNet: Boolean = false): EditResult {
+        val t = design.traces.getOrNull(index) ?: return EditResult(design)
+        val w = width?.takeIf { it in 0.1..5.0 }
+        val next = design.copy(traces = design.traces.mapIndexed { i, x ->
+            if (i == index || (wholeNet && x.net == t.net)) x.copy(
+                width = w ?: x.width,
+                color = if (clearColor) null else (color?.and(0xFFFFFF) ?: x.color),
+            ) else x
+        })
+        if (w == null) return EditResult(next)
+        val before = DesignRuleChecker(listOf(clearanceRule)).check(DesignUseCases.board(design)).size
+        val after = DesignRuleChecker(listOf(clearanceRule)).check(DesignUseCases.board(next)).size
+        return EditResult(next, warning = if (after > before) "clearance" else null)
+    }
+
+    /** Default colour (0xRRGGBB) of traces that have none of their own; null = automatic. */
+    fun setTraceColor(design: Design, color: Int?): Design = design.copy(traceColor = color?.and(0xFFFFFF))
+
+    // ---- Board shape -------------------------------------------------------------------------------------------
+
+    enum class BoardShape { RECTANGLE, ROUNDED, CIRCLE, L_SHAPE }
+
+    const val BAD_SIZE = "bad-size"
+    const val BAD_OUTLINE = "bad-outline"
+
+    /** The outline to edit: the stored polygon, or the board rectangle. */
+    fun editableOutline(design: Design): List<Point> =
+        if (design.outline.size >= 3) design.outline else Outlines.rectangle(design.boardWidth, design.boardHeight)
+
+    /** Gives the board a ready-made shape of [w] x [h] mm ([radius] for rounded corners). Parts and routing stay put. */
+    fun applyShape(design: Design, shape: BoardShape, w: Double, h: Double, radius: Double = 4.0): EditResult {
+        if (!w.isFinite() || !h.isFinite() || w !in 10.0..Outlines.MAX_SIZE || h !in 10.0..Outlines.MAX_SIZE) return EditResult(design, BAD_SIZE)
+        val d = if (shape == BoardShape.CIRCLE) w else 0.0
+        val outline = when (shape) {
+            BoardShape.RECTANGLE -> emptyList()
+            BoardShape.ROUNDED -> Outlines.rounded(w, h, radius)
+            BoardShape.CIRCLE -> Outlines.circle(d)
+            BoardShape.L_SHAPE -> Outlines.lShape(w, h, w / 2, h / 2)
+        }
+        val height = if (shape == BoardShape.CIRCLE) d else h
+        return EditResult(design.copy(outline = outline, boardWidth = w, boardHeight = height))
+    }
+
+    /** Replaces the outline by [pts] (free polygon). The board size follows the outline extent. */
+    fun setOutline(design: Design, pts: List<Point>): EditResult {
+        if (Outlines.problem(pts) != null) return EditResult(design, BAD_OUTLINE)
+        val e = Outlines.extent(pts)
+        return EditResult(design.copy(outline = pts, boardWidth = maxOf(1.0, e.x), boardHeight = maxOf(1.0, e.y)))
+    }
+
     /** Sets the finished thickness (mm) and copper weight (oz). */
     fun setStackup(design: Design, thickness: Double, copperOz: Double): Design =
         design.copy(stackup = Stackup(thickness.coerceIn(0.4, 4.0), copperOz.coerceIn(0.25, 4.0)))

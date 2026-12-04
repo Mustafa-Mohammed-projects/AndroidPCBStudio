@@ -114,7 +114,7 @@ fun EditorScreen(onBack: () -> Unit, viewModel: EditorViewModel = hiltViewModel(
                 0 -> SchematicEditorScreen(state.design, settings, palette, schematicView, viewModel::editSchematic, viewModel::movePart, viewModel::rotatePart, viewModel::edit)
                 1 -> PcbEditorScreen(state, settings, pcbView, viewModel::edit, viewModel::autoroute)
                 2 -> state.board?.let {
-                    Viewer3DScreen(it, state.design, settings.boardColor.mask, settings.boardColor.trace, settings.finish.base)
+                    Viewer3DScreen(it, state.design, settings.boardColor.mask, com.pcbstudio.engine.render3d.MeshFactory.contrastTrace(settings.boardColor.mask), settings.finish.base)
                 }
                 else -> SimulatorScreen(state.design)
             }

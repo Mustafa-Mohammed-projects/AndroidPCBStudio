@@ -1,6 +1,19 @@
 package com.pcbstudio.presentation.ui.viewer3d
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.pcbstudio.R
+import com.pcbstudio.presentation.icons.AppIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,11 +55,18 @@ fun Viewer3DScreen(board: Board, design: Design, maskRgb: Int = 0x0B6B3A, traceR
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    AndroidView(
-        factory = { context -> BoardGlView(context).also { view = it } },
-        update = { it.show(meshes, board.width.toFloat(), board.height.toFloat()) },
-        modifier = Modifier.fillMaxSize(),
-    )
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { context -> BoardGlView(context).also { view = it } },
+            update = { it.show(meshes, board.width.toFloat(), board.height.toFloat()) },
+            modifier = Modifier.fillMaxSize(),
+        )
+        Column(Modifier.align(Alignment.TopEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalIconButton({ view?.zoomBy(1.4f) }) { Icon(AppIcons.Add, stringResource(R.string.zoom_in)) }
+            FilledTonalIconButton({ view?.zoomBy(1f / 1.4f) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
+            FilledTonalIconButton({ view?.resetView() }) { Icon(AppIcons.Fit, stringResource(R.string.reset_view)) }
+        }
+    }
 }
 
 /** Rotates a component mesh about the vertical axis (same sense as footprint pads) and moves it. */

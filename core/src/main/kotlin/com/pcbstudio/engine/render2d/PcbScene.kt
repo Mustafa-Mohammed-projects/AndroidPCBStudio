@@ -38,15 +38,14 @@ object PcbScene {
         val real = style.mode == ViewMode.REALISTIC
         val w = board.width; val h = board.height
         val mask = style.color.mask
-        val corner = min(1.6, min(w, h) / 6)
+        val poly = board.polygon
 
-        // Board body.
+        // Board body (any outline polygon).
         if (real) {
-            out += PolyShape(roundedRect(0.9, 1.1, w, h, corner), true, c(0x000000, 70), null, 0.0)
-            out += PolyShape(roundedRect(0.0, 0.0, w, h, corner), true, c(style.color.edge), null, 0.0)
-            out += PolyShape(roundedRect(0.12, 0.12, w - 0.24, h - 0.24, corner * 0.9), true, c(mask), null, 0.0)
+            out += PolyShape(poly.map { Point(it.x + 0.9, it.y + 1.1) }, true, c(0x000000, 70), null, 0.0)
+            out += PolyShape(poly, true, c(mask), c(style.color.edge), 0.24)
         } else {
-            out += PolyShape(roundedRect(0.0, 0.0, w, h, corner), true, c(0x12281F), c(0xE0C060), 0.25)
+            out += PolyShape(poly, true, c(0x12281F), c(0xE0C060), 0.25)
         }
 
         // Copper: bottom first (ghosted), then top.
@@ -56,18 +55,20 @@ object PcbScene {
         for (layer in layers) {
             if ((layer == 0 && !style.showTop) || (layer == board.copperLayers - 1 && !style.showBottom)) continue
             for (pour in board.pours.filter { it.layer == layer }) {
-                val inset = board.rules.edgeClearance
-                val base = if (real) c(style.color.trace, if (layer == 0) 215 else 80) else traceColor(layer).let { (it and 0xFFFFFF) or (110 shl 24) }
-                out += PolyShape(roundedRect(inset, inset, w - 2 * inset, h - 2 * inset, 0.5), true, base, null, 0.0)
+                val base = if (real) c(board.traceColor ?: style.color.trace, if (layer == 0) 215 else 80) else traceColor(layer).let { (it and 0xFFFFFF) or (110 shl 24) }
+                out += PolyShape(poly, true, base, null, 0.0)
                 val gap = c(if (real) mask else 0x12281F)
                 val clr = board.clearanceOf(pour)
-                for (p in board.pads.filter { it.net != pour.net && it.isOn(layer) }) out += CircleShape(p.center, p.radius + clr, gap, null, 0.0)
-                for (v in board.vias.filter { it.net != pour.net && it.isOn(layer) }) out += CircleShape(v.center, v.diameter / 2 + clr, gap, null, 0.0)
-                for (t in board.traces.filter { it.net != pour.net && it.layer == layer }) out += LineShape(t.segment.a, t.segment.b, t.width + 2 * clr, gap)
+                // Keep the pour away from the board edge: a wide gap-coloured stroke along every edge.
+                for (i in poly.indices) out += LineShape(poly[i], poly[(i + 1) % poly.size], 2 * board.rules.edgeClearance, gap)
+                for (p in board.pads.filter { pour.clears(it.net) && it.isOn(layer) }) out += CircleShape(p.center, p.radius + clr, gap, null, 0.0)
+                for (v in board.vias.filter { pour.clears(it.net) && it.isOn(layer) }) out += CircleShape(v.center, v.diameter / 2 + clr, gap, null, 0.0)
+                for (t in board.traces.filter { pour.clears(it.net) && it.layer == layer }) out += LineShape(t.segment.a, t.segment.b, t.width + 2 * clr, gap)
             }
             for (t in board.traces.filter { it.layer == layer }) {
                 if (real && layer == 0) out += LineShape(t.segment.a, t.segment.b, t.width + 0.14, c(0x000000, 70))
-                out += LineShape(t.segment.a, t.segment.b, t.width, traceColor(layer))
+                val own = if (real) (t.color ?: board.traceColor)?.let { c(it, if (layer == 0) 255 else 90) } else null
+                out += LineShape(t.segment.a, t.segment.b, t.width, own ?: traceColor(layer))
                 if (real && layer == 0) out += LineShape(Point(t.segment.a.x - 0.03, t.segment.a.y - 0.03), Point(t.segment.b.x - 0.03, t.segment.b.y - 0.03), t.width * 0.28, c(0xFFFFFF, 55))
             }
         }

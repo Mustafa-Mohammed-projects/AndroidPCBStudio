@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,7 +42,9 @@ import com.pcbstudio.data.settings.AppSettings
 import com.pcbstudio.domain.graphics.Bounds
 import com.pcbstudio.domain.graphics.Palette
 import com.pcbstudio.domain.model.Design
+import com.pcbstudio.domain.model.Outlines
 import com.pcbstudio.domain.model.Point
+import com.pcbstudio.domain.graphics.CircleShape
 import com.pcbstudio.domain.graphics.LineShape
 import com.pcbstudio.domain.graphics.argb
 import com.pcbstudio.domain.usecase.DesignUseCases
@@ -81,6 +84,10 @@ fun PcbEditorScreen(
     var keepManual by rememberSaveable { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
     var showSetup by remember { mutableStateOf(false) }
+    var selectedTrace by remember { mutableIntStateOf(-1) }
+    var wholeNet by remember { mutableStateOf(false) }
+    var dragVertex by remember { mutableIntStateOf(-1) }
+    var outlineDraft by remember { mutableStateOf<List<Point>?>(null) }
     var traceFrom by remember { mutableStateOf<Point?>(null) }
     var traceTo by remember { mutableStateOf<Point?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -115,7 +122,17 @@ fun PcbEditorScreen(
         RoutingUseCases.SINGLE_SIDED -> singleSided; RoutingUseCases.TOO_SHORT -> tooShort
         else -> if (warning == "clearance") clearanceWarn else null
     }
+    val badOutline = stringResource(R.string.err_bad_outline)
+    fun commitOutline(pts: List<Point>) {
+        val r = RoutingUseCases.setOutline(design, pts)
+        notice = if (r.ok) null else badOutline
+        if (r.ok) onEdit { r.design }
+    }
     val area = Bounds(-3.0, -3.0, design.boardWidth + 4, design.boardHeight + 4)
+    LaunchedEffect(design.boardWidth, design.boardHeight) {
+        if (canvas.size.width > 0f) canvas.fit(area)
+    }
+    if (selectedTrace >= design.traces.size) selectedTrace = -1
     LaunchedEffect(canvas.size) {
         if (!fitted && canvas.size.width > 0f) { fitted = true; canvas.fit(area) }
     }
@@ -147,18 +164,32 @@ fun PcbEditorScreen(
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             PcbTool.entries.forEach { t ->
-                FilterChip(tool == t, { tool = t; notice = null; traceFrom = null; traceTo = null }, { Text(stringResource(t.label)) })
+                FilterChip(tool == t, { tool = t; notice = null; traceFrom = null; traceTo = null; selectedTrace = -1; outlineDraft = null }, { Text(stringResource(t.label)) })
             }
             if (tool == PcbTool.TRACE || tool == PcbTool.VIA) usableLayers.forEach { l ->
                 FilterChip(layer == l, { activeLayer = l }, { Text(layerName(l)) })
             }
+        }
+        if (tool == PcbTool.SHAPE) {
+            Text(stringResource(R.string.shape_hint), Modifier.padding(horizontal = 16.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             EditorCanvas(
                 canvas, Modifier.fillMaxSize().background(surround),
                 onTap = { raw ->
                     when (tool) {
-                        PcbTool.MOVE -> selected = nearestRef(design, raw)
+                        PcbTool.MOVE -> {
+                            val ref = nearestRef(design, raw)
+                            selected = ref
+                            selectedTrace = if (ref == null) RoutingUseCases.traceAt(design, raw) else -1
+                        }
+                        PcbTool.SHAPE -> {
+                            val pts = RoutingUseCases.editableOutline(design)
+                            val v = Outlines.vertexAt(pts, raw)
+                            if (v >= 0) commitOutline(Outlines.removeVertex(pts, v))
+                            else if (Outlines.signedEdgeDistance(pts, raw).let { kotlin.math.abs(it) <= 3.0 }) commitOutline(Outlines.insertVertex(pts, raw))
+                        }
                         PcbTool.VIA -> {
                             val r = RoutingUseCases.addVia(design, raw, layer)
                             notice = describe(r.error, r.warning)
@@ -175,6 +206,11 @@ fun PcbEditorScreen(
                             if (ref != null) { selected = ref; dragRef = ref; dragTo = design.layout.getValue(ref).at; true } else false
                         }
                         PcbTool.TRACE -> { traceFrom = raw; traceTo = raw; notice = null; true }
+                        PcbTool.SHAPE -> {
+                            val pts = RoutingUseCases.editableOutline(design)
+                            val v = Outlines.vertexAt(pts, raw)
+                            if (v >= 0) { dragVertex = v; outlineDraft = pts; true } else false
+                        }
                         else -> false
                     }
                 },
@@ -182,6 +218,10 @@ fun PcbEditorScreen(
                     when (tool) {
                         PcbTool.MOVE -> if (dragRef != null) dragTo = snap(raw, GridSize.G0635)
                         PcbTool.TRACE -> traceTo = raw
+                        PcbTool.SHAPE -> outlineDraft?.let { draft ->
+                            val q = snap(raw, GridSize.G0635).let { Point(it.x.coerceIn(0.0, 500.0), it.y.coerceIn(0.0, 500.0)) }
+                            if (dragVertex >= 0) outlineDraft = Outlines.moveVertex(draft, dragVertex, q)
+                        }
                         else -> Unit
                     }
                 },
@@ -201,11 +241,26 @@ fun PcbEditorScreen(
                             }
                             traceFrom = null; traceTo = null
                         }
+                        PcbTool.SHAPE -> {
+                            outlineDraft?.let { commitOutline(it) }
+                            outlineDraft = null; dragVertex = -1
+                        }
                         else -> Unit
                     }
                 },
             ) { ppm ->
                 drawShapes(scene, Palette.DARK, ppm)
+                val sel = design.traces.getOrNull(selectedTrace)
+                if (sel != null) {
+                    drawShapes(design.traces.filter { wholeNet && it.net == sel.net || it === sel }
+                        .map { LineShape(it.segment.a, it.segment.b, it.width + 0.5, argb(0xFFEB3B, 150)) }, Palette.DARK, ppm)
+                }
+                if (tool == PcbTool.SHAPE) {
+                    val pts = outlineDraft ?: RoutingUseCases.editableOutline(design)
+                    val edges = pts.indices.map { LineShape(pts[it], pts[(it + 1) % pts.size], 0.35, argb(0xFFB300, 255)) }
+                    val handles = pts.map { CircleShape(it, 1.3, argb(0xFFFFFF, 255), argb(0xFFB300, 255), 0.35) }
+                    drawShapes(edges + handles, Palette.DARK, ppm)
+                }
                 // Live preview of the trace being drawn, snapped to the pad or trace it would join.
                 val a = traceFrom; val b = traceTo
                 if (tool == PcbTool.TRACE && a != null && b != null && board != null) {
@@ -216,6 +271,21 @@ fun PcbEditorScreen(
                         LineShape(p, q, width, argb(0xFFB300, 230))
                     }, Palette.DARK, ppm)
                 }
+            }
+            val styled = design.traces.getOrNull(selectedTrace)
+            if (tool == PcbTool.MOVE && styled != null) {
+                val idx = selectedTrace
+                TraceStyleBar(
+                    styled, wholeNet, { wholeNet = it },
+                    onWidth = { w ->
+                        notice = describe(null, RoutingUseCases.styleTrace(design, idx, width = w, wholeNet = wholeNet).warning)
+                        onEdit { RoutingUseCases.styleTrace(it, idx, width = w, wholeNet = wholeNet).design }
+                    },
+                    onColor = { c -> onEdit { RoutingUseCases.styleTrace(it, idx, color = c, clearColor = c == null, wholeNet = wholeNet).design } },
+                    onDelete = { onEdit { d -> d.copy(traces = d.traces.filterIndexed { i, _ -> i != idx }) }; selectedTrace = -1 },
+                    onClose = { selectedTrace = -1 },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
             notice?.let {
                 Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = MaterialTheme.shapes.large,
@@ -269,7 +339,7 @@ fun PcbEditorScreen(
 
 /** Tools of the PCB tab. */
 private enum class PcbTool(val label: Int) {
-    MOVE(R.string.tool_move), TRACE(R.string.tool_trace), VIA(R.string.tool_via), ERASE(R.string.tool_erase),
+    MOVE(R.string.tool_move), TRACE(R.string.tool_trace), VIA(R.string.tool_via), ERASE(R.string.tool_erase), SHAPE(R.string.tool_shape),
 }
 
 /** Footprint whose centre is nearest to [p] (within 9 mm), or null. */

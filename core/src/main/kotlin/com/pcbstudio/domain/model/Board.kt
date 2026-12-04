@@ -32,7 +32,8 @@ data class Pad(
 }
 
 /** A single straight copper track. */
-data class Trace(val segment: Segment, val width: Double, val layer: Layer, val net: String)
+/** A copper segment. [color] (0xRRGGBB) overrides the board's trace colour in the realistic 2D view and in 3D. */
+data class Trace(val segment: Segment, val width: Double, val layer: Layer, val net: String, val color: Int? = null)
 
 /** Via construction type. */
 enum class ViaType { THROUGH, BLIND, BURIED }
@@ -82,7 +83,15 @@ data class NetRule(val width: Double? = null, val clearance: Double? = null) {
  * clearance, keeps its distance from copper of other nets and touches copper of its own net (no thermal relief).
  * Islands cut off by routing are not removed; the fill is not a substitute for a connectivity check.
  */
-data class Pour(val layer: Layer, val net: String, val clearance: Double? = null)
+data class Pour(val layer: Layer, val net: String, val clearance: Double? = null) {
+    /** A floating pour has no net: it keeps clear of all copper and is not connected to anything. */
+    val isFloating: Boolean get() = net.isEmpty()
+
+    /** True when copper of [other] must be cleared out of this pour. */
+    fun clears(other: String?): Boolean = isFloating || other != net
+
+    companion object { const val FLOATING = "" }
+}
 
 /** Fabrication stack-up the user can edit: finished board thickness in mm and copper weight in oz/ft². */
 data class Stackup(val thickness: Double = 1.6, val copperOz: Double = 1.0) {
@@ -109,7 +118,18 @@ data class Board(
     val netRules: Map<String, NetRule> = emptyMap(),
     val pours: List<Pour> = emptyList(),
     val stackup: Stackup = Stackup(),
+    /** Closed outline in mm. Empty means the rectangle 0,0..[width],[height]. */
+    val outline: List<Point> = emptyList(),
+    /** Default trace colour (0xRRGGBB) for traces without their own; null = automatic. */
+    val traceColor: Int? = null,
 ) {
+    /** Outline polygon (never empty). */
+    val polygon: List<Point>
+        get() = if (outline.size >= 3) outline else listOf(Point(0.0, 0.0), Point(width, 0.0), Point(width, height), Point(0.0, height))
+
+    /** Distance from [p] to the board edge: positive inside, negative outside. */
+    fun edgeDistance(p: Point): Double = Outlines.signedEdgeDistance(polygon, p)
+
     /** Trace width for [net]. */
     fun widthOf(net: String?): Double = net?.let { netRules[it]?.width } ?: rules.traceWidth
 

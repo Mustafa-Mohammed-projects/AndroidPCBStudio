@@ -50,12 +50,32 @@ object DesignUseCases {
         val columns = ceil(sqrt(physical.size.toDouble())).toInt().coerceAtLeast(1)
         val rows = ceil(physical.size.toDouble() / columns).toInt().coerceAtLeast(1)
         val layout = physical.mapIndexed { i, p ->
-            p.ref to (design.layout[p.ref] ?: LayoutEntry(Point(
+            p.ref to (design.layout[p.ref] ?: LayoutEntry(insideOutline(design, Point(
                 design.boardWidth * (i % columns + 0.5) / columns,
                 design.boardHeight * (i / columns + 0.5) / rows,
-            )))
+            ))))
         }.toMap()
         return design.copy(layout = layout)
+    }
+
+    /** [wanted] if it lies inside the board outline (with a margin), else the nearest such point on a 2 mm scan. */
+    private fun insideOutline(design: Design, wanted: Point): Point {
+        if (design.outline.size < 3) return wanted
+        val poly = design.outline
+        val margin = 4.0
+        if (Outlines.signedEdgeDistance(poly, wanted) >= margin) return wanted
+        var best: Point? = null
+        var x = 0.0
+        while (x <= design.boardWidth) {
+            var y = 0.0
+            while (y <= design.boardHeight) {
+                val p = Point(x, y)
+                if (Outlines.signedEdgeDistance(poly, p) >= margin && (best == null || p.distanceTo(wanted) < best.distanceTo(wanted))) best = p
+                y += 2.0
+            }
+            x += 2.0
+        }
+        return best ?: wanted
     }
 
     /** Physical parts with their board placement. */
@@ -71,7 +91,8 @@ object DesignUseCases {
         val layers = design.boardLayers
         return Board(design.boardWidth, design.boardHeight, copperLayers = layers, singleSided = design.copperLayers == 1,
             pads = BoardBuilder.pads(placements(design), nets, layers), traces = design.traces, vias = design.vias,
-            netRules = design.netRules, pours = design.pours, stackup = design.stackup)
+            netRules = design.netRules, pours = design.pours, stackup = design.stackup,
+            outline = design.outline, traceColor = design.traceColor)
     }
 
     /**

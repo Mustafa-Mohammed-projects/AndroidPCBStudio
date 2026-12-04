@@ -19,6 +19,10 @@ data class Design(
     val netRules: Map<String, NetRule> = emptyMap(),
     val pours: List<Pour> = emptyList(),
     val stackup: Stackup = Stackup(),
+    /** Board outline polygon in mm; empty means a rectangle of [boardWidth] x [boardHeight]. */
+    val outline: List<Point> = emptyList(),
+    /** Default trace colour (0xRRGGBB); null = automatic. */
+    val traceColor: Int? = null,
 ) {
     /** Layers of the [Board]: a single-sided board is a two-layer board that only routes on the bottom. */
     val boardLayers: Int get() = maxOf(2, copperLayers)

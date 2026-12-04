@@ -167,17 +167,32 @@ class Autorouter(
         return null
     }
 
+    private var edgeFor: List<Point>? = null
+    private var edgeGrid: DoubleArray? = null
+
+    /** Signed distance of every grid cell to the outline (cached per outline; polygon boards only). */
+    private fun edgeDistances(board: Board, cols: Int, rows: Int): DoubleArray {
+        val cached = edgeGrid
+        if (cached != null && edgeFor === board.outline && cached.size == cols * rows) return cached
+        val grid = DoubleArray(cols * rows)
+        for (y in 0 until rows) for (x in 0 until cols) grid[y * cols + x] = board.edgeDistance(Point(x * this.grid, y * this.grid))
+        edgeFor = board.outline; edgeGrid = grid
+        return grid
+    }
+
     /** Rasterises foreign copper and the board edge, inflated by [half] plus clearance. */
     private fun obstacles(board: Board, net: String, cols: Int, rows: Int, half: Double): Array<BooleanArray> {
         val rules = board.rules
         val map = Array(board.copperLayers) { BooleanArray(cols * rows) }
         val margin = rules.edgeClearance + half
+        val rectangle = board.outline.size < 3
+        val edge = if (rectangle) null else edgeDistances(board, cols, rows)
         for (y in 0 until rows) for (x in 0 until cols) {
             val px = x * grid
             val py = y * grid
-            if (px < margin || py < margin || px > board.width - margin || py > board.height - margin) {
-                map.forEach { it[y * cols + x] = true }
-            }
+            val blocked = if (edge == null) px < margin || py < margin || px > board.width - margin || py > board.height - margin
+            else edge[y * cols + x] < margin
+            if (blocked) map.forEach { it[y * cols + x] = true }
         }
         // Sampling between cells can cut a corner by up to this much, so inflate obstacles by it.
         val slack = grid * 0.36

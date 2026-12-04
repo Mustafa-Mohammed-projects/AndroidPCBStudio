@@ -88,7 +88,7 @@ val manufacturingRule = DrcRule { board ->
 val edgeRule = DrcRule { board ->
     board.copper().filter { c ->
         listOf(c.shape.a, c.shape.b).any { p ->
-            val m = minOf(p.x, p.y, board.width - p.x, board.height - p.y) - c.radius
+            val m = board.edgeDistance(p) - c.radius
             m < board.rules.edgeClearance - 1e-6
         }
     }.map { Violation(ViolationType.EDGE, "${it.label} too close to board edge", it.shape.a) }

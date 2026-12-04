@@ -86,23 +86,27 @@ class GerberExporter {
 
     /** Region fill of the board minus the edge clearance, then clear-polarity gaps around foreign copper. */
     private fun pour(board: Board, pour: Pour, ap: Apertures): String = buildString {
-        val m = board.rules.edgeClearance
-        val c = listOf(Point(m, m), Point(board.width - m, m), Point(board.width - m, board.height - m), Point(m, board.height - m), Point(m, m))
+        // The region is the whole outline; a clear-polarity stroke twice the edge clearance wide along every edge
+        // removes the edge margin again, which works for any polygon.
+        val poly = board.polygon
         appendLine("G36*")
-        appendLine("${xy(c[0])}D02*")
-        c.drop(1).forEach { appendLine("${xy(it)}D01*") }
+        appendLine("${xy(poly[0])}D02*")
+        (poly.drop(1) + poly[0]).forEach { appendLine("${xy(it)}D01*") }
         appendLine("G37*")
         val gap = board.clearanceOf(pour)
         appendLine("%LPC*%")
-        for (p in board.pads.filter { it.net != pour.net && it.isOn(pour.layer) }) {
+        appendLine("D${ap.code("C," + mm(2 * board.rules.edgeClearance))}*")
+        appendLine("${xy(poly[0])}D02*")
+        (poly.drop(1) + poly[0]).forEach { appendLine("${xy(it)}D01*") }
+        for (p in board.pads.filter { pour.clears(it.net) && it.isOn(pour.layer) }) {
             appendLine("D${ap.code(padSpec(p.shape, p.diameter + 2 * gap))}*")
             appendLine("${xy(p.center)}D03*")
         }
-        for (v in board.vias.filter { it.net != pour.net && it.isOn(pour.layer) }) {
+        for (v in board.vias.filter { pour.clears(it.net) && it.isOn(pour.layer) }) {
             appendLine("D${ap.code("C," + mm(v.diameter + 2 * gap))}*")
             appendLine("${xy(v.center)}D03*")
         }
-        for (t in board.traces.filter { it.net != pour.net && it.layer == pour.layer }) {
+        for (t in board.traces.filter { pour.clears(it.net) && it.layer == pour.layer }) {
             appendLine("D${ap.code("C," + mm(t.width + 2 * gap))}*")
             appendLine("${xy(t.segment.a)}D02*")
             appendLine("${xy(t.segment.b)}D01*")
@@ -215,10 +219,7 @@ class GerberExporter {
     private fun outline(board: Board): String {
         val ap = Apertures()
         val code = ap.code("C," + mm(0.1))
-        val corners = listOf(
-            Point(0.0, 0.0), Point(board.width, 0.0), Point(board.width, board.height),
-            Point(0.0, board.height), Point(0.0, 0.0),
-        )
+        val corners = board.polygon + board.polygon[0]
         val body = buildString {
             appendLine("D$code*")
             appendLine("${xy(corners[0])}D02*")

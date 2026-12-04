@@ -62,36 +62,108 @@ object MeshFactory {
     /** Detailed model of a library component (or its imported meshes), centred on the origin. */
     fun component(c: Component): List<Mesh> = ComponentModels.build(c)
 
-    /** Substrate plus top and bottom copper. Inner layers are hidden inside the substrate. */
-    fun board(board: Board, thickness: Double = board.stackup.thickness, maskRgb: Int = 0x0B6B3A, traceRgb: Int = 0xC9A227, padRgb: Int = 0xD4AF37): List<Mesh> {
-        val out = mutableListOf(box(0.0, -thickness, 0.0, board.width, thickness, board.height, maskRgb))
-        fun surface(layer: Int) = if (layer == 0) 0.0 else -thickness - 0.035
-        board.traces.filter { it.layer == 0 || it.layer == board.copperLayers - 1 }.forEach {
-            out += strip(it.segment, it.width, surface(it.layer), traceRgb)
-        }
-        board.pads.forEach { p ->
-            for (l in listOf(0, board.copperLayers - 1)) if (p.isOn(l)) {
-                out += cylinder(p.center.x, surface(l), p.center.y, p.diameter / 2, 0.04, padRgb, 16)
-            }
-            if (p.isThroughHole) out += cylinder(p.center.x, 0.04, p.center.y, p.drill / 2, 0.02, 0x101012, 14)
-        }
-        board.vias.forEach { v ->
-            out += cylinder(v.center.x, 0.0, v.center.y, v.diameter / 2, 0.04, padRgb, 14)
-            out += cylinder(v.center.x, 0.04, v.center.y, v.drill / 2, 0.02, 0x101012, 10)
-        }
-        return out
+    /** A readable trace colour for a board with solder mask [maskRgb]: lighter on dark masks, darker on light ones. */
+    fun contrastTrace(maskRgb: Int): Int {
+        val r = maskRgb shr 16 and 0xFF; val g = maskRgb shr 8 and 0xFF; val b = maskRgb and 0xFF
+        val light = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6
+        fun mix(c: Int) = if (light) (c * 0.45).toInt() else (c + (255 - c) * 0.6).toInt()
+        return (mix(r) shl 16) or (mix(g) shl 8) or mix(b)
     }
 
-    private fun strip(s: Segment, width: Double, y: Double, rgb: Int): Mesh {
-        val dx = s.b.x - s.a.x; val dz = s.b.y - s.a.y
-        val len = hypot(dx, dz).takeIf { it > 0 } ?: return box(s.a.x, y, s.a.y, 0.0, 0.0, 0.0, rgb)
-        val ox = -dz / len * width / 2; val oz = dx / len * width / 2
+    /** Triangle whose normal points towards [n] (the vertex order is flipped when needed). */
+    private fun Builder.facing(a: FloatArray, b: FloatArray, c: FloatArray, n: FloatArray) {
+        val u = FloatArray(3) { b[it] - a[it] }
+        val w = FloatArray(3) { c[it] - a[it] }
+        val nx = u[1] * w[2] - u[2] * w[1]; val ny = u[2] * w[0] - u[0] * w[2]; val nz = u[0] * w[1] - u[1] * w[0]
+        if (nx * n[0] + ny * n[1] + nz * n[2] >= 0f) triangle(a, b, c) else triangle(a, c, b)
+    }
+
+    /** Flat polygon at height [y] facing up or down. Corners are (x, z) pairs in the board plane. */
+    private fun plate(poly: List<Point>, y: Double, up: Boolean, rgb: Int): Mesh {
         val b = Builder()
-        val top = y + 0.035
-        b.quad(v(s.a.x + ox, top, s.a.y + oz), v(s.b.x + ox, top, s.b.y + oz),
-            v(s.b.x - ox, top, s.b.y - oz), v(s.a.x - ox, top, s.a.y - oz))
+        val n = floatArrayOf(0f, if (up) 1f else -1f, 0f)
+        for ((i, j, k) in Outlines.triangulate(poly)) b.facing(v(poly[i].x, y, poly[i].y), v(poly[j].x, y, poly[j].y), v(poly[k].x, y, poly[k].y), n)
         return Mesh(b.out.toFloatArray(), rgb)
     }
+
+    private fun disc(c: Point, r: Double, y: Double, up: Boolean, rgb: Int, sides: Int = 16): Mesh =
+        plate((0 until sides).map { Point(c.x + r * cos(2 * Math.PI * it / sides), c.y + r * sin(2 * Math.PI * it / sides)) }, y, up, rgb)
+
+    /** Flat strip along [s] with width [width], plus round caps. */
+    private fun stroke(s: Segment, width: Double, y: Double, up: Boolean, rgb: Int): List<Mesh> {
+        val len = s.a.distanceTo(s.b)
+        val caps = listOf(disc(s.a, width / 2, y, up, rgb, 10), disc(s.b, width / 2, y, up, rgb, 10))
+        if (len < 1e-6) return caps.take(1)
+        val dx = s.b.x - s.a.x; val dz = s.b.y - s.a.y
+        val ox = -dz / len * width / 2; val oz = dx / len * width / 2
+        val quad = plate(listOf(Point(s.a.x + ox, s.a.y + oz), Point(s.b.x + ox, s.b.y + oz), Point(s.b.x - ox, s.b.y - oz), Point(s.a.x - ox, s.a.y - oz)), y, up, rgb)
+        return caps + quad
+    }
+
+    /** Substrate with the board outline as its footprint. */
+    private fun substrate(poly: List<Point>, thickness: Double, rgb: Int): Mesh {
+        val top = plate(poly, 0.0, true, rgb); val bottom = plate(poly, -thickness, false, rgb)
+        val b = Builder()
+        for (i in poly.indices) {
+            val p = poly[i]; val q = poly[(i + 1) % poly.size]
+            val len = p.distanceTo(q).takeIf { it > 1e-9 } ?: continue
+            // Outward normal for a counter-clockwise outline (math orientation) is to the right of the edge.
+            val sign = if (Outlines.area(poly) >= 0) 1.0 else -1.0
+            val n = floatArrayOf((sign * (q.y - p.y) / len).toFloat(), 0f, (-sign * (q.x - p.x) / len).toFloat())
+            val a0 = v(p.x, -thickness, p.y); val b0 = v(q.x, -thickness, q.y); val b1 = v(q.x, 0.0, q.y); val a1 = v(p.x, 0.0, p.y)
+            b.facing(a0, b0, b1, n); b.facing(a0, b1, a1, n)
+        }
+        return Mesh(top.data + bottom.data + b.out.toFloatArray(), rgb)
+    }
+
+    /**
+     * Substrate plus top and bottom copper (traces, pours, pads, vias). Inner layers are hidden inside the substrate.
+     * Trace colour: the trace's own, else the board's, else [traceRgb]. Pours use the board trace colour.
+     */
+    fun board(board: Board, thickness: Double = board.stackup.thickness, maskRgb: Int = 0x0B6B3A, traceRgb: Int = 0xC9A227, padRgb: Int = 0xD4AF37): List<Mesh> {
+        val poly = board.polygon
+        val out = mutableListOf(substrate(poly, thickness, maskRgb))
+        val last = board.copperLayers - 1
+        val defaultTrace = board.traceColor ?: traceRgb
+        // Heights above the substrate face, measured outwards: pour, pour gaps, traces, pads.
+        fun level(layer: Int, h: Double) = if (layer == 0) h else -thickness - h
+
+        for (layer in listOf(0, last).distinct()) {
+            val up = layer == 0
+            for (pour in board.pours.filter { it.layer == layer }) {
+                out += plate(poly, level(layer, 0.015), up, defaultTrace)
+                val gap = level(layer, 0.02)
+                val clr = board.clearanceOf(pour)
+                for (i in poly.indices) out += stroke(Segment(poly[i], poly[(i + 1) % poly.size]), 2 * board.rules.edgeClearance, gap, up, maskRgb)
+                for (p in board.pads.filter { pour.clears(it.net) && it.isOn(layer) }) out += disc(p.center, p.radius + clr, gap, up, maskRgb, 20)
+                for (vi in board.vias.filter { pour.clears(it.net) && it.isOn(layer) }) out += disc(vi.center, vi.diameter / 2 + clr, gap, up, maskRgb, 20)
+                for (t in board.traces.filter { pour.clears(it.net) && it.layer == layer }) out += stroke(t.segment, t.width + 2 * clr, gap, up, maskRgb)
+            }
+            for (t in board.traces.filter { it.layer == layer }) out += stroke(t.segment, t.width, level(layer, 0.035), up, t.color ?: defaultTrace)
+            for (p in board.pads.filter { it.isOn(layer) }) out += disc(p.center, p.diameter / 2, level(layer, 0.045), up, padRgb)
+        }
+        val hole = 0x101012
+        board.pads.filter { it.isThroughHole }.forEach { p ->
+            out += disc(p.center, p.drill / 2, level(0, 0.05), true, hole, 14)
+            out += disc(p.center, p.drill / 2, level(last, 0.05), false, hole, 14)
+        }
+        board.vias.forEach { vi ->
+            out += disc(vi.center, vi.diameter / 2, level(0, 0.045), true, padRgb)
+            out += disc(vi.center, vi.diameter / 2, level(last, 0.045), false, padRgb)
+            out += disc(vi.center, vi.drill / 2, level(0, 0.05), true, hole, 10)
+            out += disc(vi.center, vi.drill / 2, level(last, 0.05), false, hole, 10)
+        }
+        return merged(out)
+    }
+
+    /** One mesh per colour: far fewer draw calls for boards with hundreds of pads and traces. */
+    private fun merged(meshes: List<Mesh>): List<Mesh> =
+        meshes.groupBy { it.rgb }.map { (rgb, list) ->
+            val all = FloatArray(list.sumOf { it.data.size })
+            var at = 0
+            for (m in list) { m.data.copyInto(all, at); at += m.data.size }
+            Mesh(all, rgb)
+        }
 }
 
 /** Serialises meshes to GLB, binary STL and OBJ. */
