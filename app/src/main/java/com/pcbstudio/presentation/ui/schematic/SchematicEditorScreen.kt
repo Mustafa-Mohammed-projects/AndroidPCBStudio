@@ -89,6 +89,7 @@ fun SchematicEditorScreen(
     canvas: CanvasState,
     onEditSchematic: ((Schematic) -> Schematic) -> Unit,
     onMovePart: (Long, Point) -> Unit,
+    onRotatePart: (Long) -> Unit,
     onEditDesign: ((Design) -> Design) -> Unit,
 ) {
     val schematic = design.schematic
@@ -108,6 +109,7 @@ fun SchematicEditorScreen(
     var measure by remember { mutableStateOf<String?>(null) }
     var labelAt by remember { mutableStateOf<Point?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
+    var showErc by remember { mutableStateOf(false) }
     var fitted by remember { mutableStateOf(false) }
 
     // While a part is dragged the sheet is previewed with the moved part and stretched wires.
@@ -253,6 +255,7 @@ fun SchematicEditorScreen(
                         FilledTonalIconButton({ canvas.fit(if (scene.isEmpty()) Bounds(0.0, 0.0, 160.0, 100.0) else boundsOf(scene).expand(8.0)) }) {
                             Icon(AppIcons.Fit, stringResource(R.string.fit))
                         }
+                        FilledTonalIconButton({ showErc = true }) { Icon(AppIcons.Warning, stringResource(R.string.erc_title)) }
                         FilledTonalIconButton({ canvas.zoomBy(1.4f) }) { Icon(AppIcons.Add, null) }
                         FilledTonalIconButton({ canvas.zoomBy(1f / 1.4f) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
                     }
@@ -269,7 +272,7 @@ fun SchematicEditorScreen(
                                     if (part != null) {
                                         Text(part.ref, Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleSmall)
                                         IconButton({ editingPart = part.id }) { Icon(AppIcons.Edit, stringResource(R.string.edit_part)) }
-                                        IconButton({ onEditSchematic { it.rotatePart(sel) } }) { Icon(AppIcons.Rotate, stringResource(R.string.rotate)) }
+                                        IconButton({ onRotatePart(sel) }) { Icon(AppIcons.Rotate, stringResource(R.string.rotate)) }
                                     }
                                     IconButton({ onEditSchematic { it.delete(sel) }; selected = null }) { Icon(AppIcons.Delete, stringResource(R.string.delete)) }
                                 }
@@ -328,6 +331,12 @@ fun SchematicEditorScreen(
         }
     }
 
+    if (showErc) {
+        ErcDialog(design, onDismiss = { showErc = false }, onGoTo = { p ->
+            showErc = false
+            canvas.fit(Bounds(p.x - 25, p.y - 18, p.x + 25, p.y + 18))
+        })
+    }
     if (showLibrary) {
         ModalBottomSheet(onDismissRequest = { showLibrary = false }) {
             LibraryPanel(palette, { picked = it; tool = Tool.COMPONENT; showLibrary = false }, Modifier.fillMaxHeight(0.85f))

@@ -83,6 +83,7 @@ A single JSON file describes a part completely. Import it from **Settings → My
 * بدون `obj`/`glbBase64`: يُرسم مجسم تقريبي بحسب `shape` (`box` أو `cylinder`) و`color` (`#RRGGBB`).
 * `glbBase64`: ملف **GLB** (glTF 2.0 ثنائي) مشفّر Base64، مع المواد والألوان (`baseColorFactor`) وتحويلات العقد. الوحدة الافتراضية متر.
 * `obj`: نص ملف **OBJ** (رؤوس `v` ووجوه `f` بأي عدد أضلاع)، لونه من `color`، والوحدة الافتراضية ملّيمتر. `"upAxis": "z"` لملفات CAD التي محورها الرأسي Z.
+* `stlBase64`: ملف **STL** (ثنائي أو ASCII) مشفّر Base64، بلا ألوان فيُستعمل `color`. الوحدة الافتراضية ملّيمتر، و`upAxis` افتراضيه `z` (محور CAD) ويُدار إلى Y. **STEP غير مدعوم**: حوّله إلى GLB/STL (FreeCAD أو أي محوّل).
 * `unit`: `mm` أو `cm` أو `m` أو `in`، و`scale` معامل إضافي (0.001–1000).
 * يُوضَع المجسم تلقائياً في مركز البصمة وقاعدته على اللوحة؛ `"autoCenter": false` لإبقاء إحداثياته كما هي.
 * الحد الأقصى 400 ألف مثلث. الخامات (textures) غير مدعومة.
@@ -93,3 +94,18 @@ A single JSON file describes a part completely. Import it from **Settings → My
 
 الملف غير الصالح لا يُستورد، وتظهر في الإعدادات رسالة تذكر العنصر والحقل (مثلاً: `HC-3: duplicate pad number 2`).
 الملفات التالفة المخزّنة تُتجاهل عند بدء التطبيق ولا توقفه.
+
+
+## توليد الملف بسكربت / Generating a file
+
+`tools/make_component.py` (بايثون بلا مكتبات خارجية) يبني `.pcbcomp` من وصف قصير ويتحقق من تطابق الأرجل مع الوسادات:
+
+```bash
+python3 tools/make_component.py --name "LM393 Comparator" --package SOIC-8 --category IC --prefix U --value LM393 \
+  --pins "1:OUT1:right,2:IN1-:left,3:IN1+:left,4:GND:bottom,5:IN2+:left,6:IN2-:left,7:OUT2:right,8:VCC:top" \
+  --out lm393.pcbcomp
+python3 tools/make_component.py --name "I2C Sensor Board" --package sip:5:2.54 --category "Sensors (mine)" \
+  --pins "1:VCC,2:GND,3:SDA,4:SCL,5:INT" --body 14x10x3 --model sensor.glb --out my-sensor.pcbcomp
+```
+
+`--model` يقبل `.glb` أو `.stl` أو `.obj` ويُضمَّن في الملف. الأمثلة الناتجة: `samples/components/lm393.pcbcomp` و`i2c-sensor-board.pcbcomp`.

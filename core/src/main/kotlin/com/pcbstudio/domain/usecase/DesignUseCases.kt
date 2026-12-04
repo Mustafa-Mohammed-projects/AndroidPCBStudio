@@ -70,12 +70,16 @@ object DesignUseCases {
         val nets = withPowerLabels(design).nets(pinPositions(design))
         val layers = design.boardLayers
         return Board(design.boardWidth, design.boardHeight, copperLayers = layers, singleSided = design.copperLayers == 1,
-            pads = BoardBuilder.pads(placements(design), nets, layers), traces = design.traces, vias = design.vias)
+            pads = BoardBuilder.pads(placements(design), nets, layers), traces = design.traces, vias = design.vias,
+            netRules = design.netRules, pours = design.pours, stackup = design.stackup)
     }
 
-    /** Discards old routing and routes from scratch. */
-    fun autoroute(design: Design, isCancelled: () -> Boolean = { false }): RouteResult =
-        Autorouter().route(board(design.copy(traces = emptyList(), vias = emptyList())), isCancelled)
+    /**
+     * Routes the board. By default old routing is discarded; with [keepExisting] the traces and vias already drawn
+     * (for instance by hand) stay and only the missing connections are routed around them.
+     */
+    fun autoroute(design: Design, isCancelled: () -> Boolean = { false }, keepExisting: Boolean = false): RouteResult =
+        Autorouter().route(board(if (keepExisting) design else design.copy(traces = emptyList(), vias = emptyList())), isCancelled)
 
     /**
      * Renames part [partId] and moves its board placement to the new reference. Returns null when [ref] is
@@ -96,12 +100,56 @@ object DesignUseCases {
     /** Sets the number of copper layers (1, 2 or 4). Routing is cleared because it no longer fits. */
     fun withLayers(design: Design, layers: Int): Design =
         if (layers !in Design.LAYER_CHOICES || layers == design.copperLayers) design
-        else design.copy(copperLayers = layers, traces = emptyList(), vias = emptyList())
+        else design.copy(copperLayers = layers, traces = emptyList(), vias = emptyList(), pours = emptyList())
 
     /** Moves a footprint. Routing is cleared because it no longer matches the pads. */
     fun moveFootprint(design: Design, ref: String, to: Point): Design {
         val old = design.layout[ref] ?: return design
         return design.copy(layout = design.layout + (ref to old.copy(at = to)), traces = emptyList(), vias = emptyList())
+    }
+
+    /** Turns a footprint by 90 degrees. Routing is cleared because the pads moved. */
+    fun rotateFootprint(design: Design, ref: String): Design {
+        val old = design.layout[ref] ?: return design
+        return design.copy(layout = design.layout + (ref to old.copy(rotation = (old.rotation + 1) % 4)), traces = emptyList(), vias = emptyList())
+    }
+
+    /**
+     * Rotates a schematic part by 90 degrees and keeps its wires attached: every wire end that sat on a pin follows
+     * the pin to its new place, with an elbow where the wire would otherwise become diagonal.
+     */
+    fun rotatePartWithWires(design: Design, partId: Long): Design {
+        val part = design.schematic.parts.firstOrNull { it.id == partId } ?: return design
+        val comp = ComponentLibrary.byId(part.componentId)
+        val rotated = design.schematic.rotatePart(partId)
+        if (comp == null) return design.copy(schematic = rotated)
+        val newRotation = (part.rotation + 1) % 4
+        val map = comp.symbol.pins.associate {
+            (part.position + it.offset.rotate(part.rotation)) to (part.position + it.offset.rotate(newRotation))
+        }
+        return design.copy(schematic = reattach(rotated, map))
+    }
+
+    private fun lookup(map: Map<Point, Point>, p: Point): Point? =
+        map.entries.firstOrNull { abs(it.key.x - p.x) < EPS && abs(it.key.y - p.y) < EPS }?.value
+
+    /** Moves wire ends found in [map] (old to new position), inserting elbows to keep wires orthogonal. */
+    private fun reattach(schematic: Schematic, map: Map<Point, Point>): Schematic {
+        var nextId = schematic.freshId()
+        val wires = ArrayList<Wire>()
+        for (w in schematic.wires) {
+            val a = w.segment.a; val b = w.segment.b
+            val ta = lookup(map, a); val tb = lookup(map, b)
+            val na = ta ?: a; val nb = tb ?: b
+            if (ta == null && tb == null) { wires += w; continue }
+            if (abs(na.x - nb.x) < EPS || abs(na.y - nb.y) < EPS) { wires += w.copy(segment = Segment(na, nb)); continue }
+            val horizontal = abs(a.y - b.y) < EPS
+            val onlyA = ta != null && tb == null
+            val elbow = if (horizontal == onlyA) Point(na.x, nb.y) else Point(nb.x, na.y)
+            wires += w.copy(segment = Segment(na, elbow))
+            wires += w.copy(id = nextId++, segment = Segment(elbow, nb))
+        }
+        return schematic.copy(wires = wires)
     }
 
     /**
@@ -114,34 +162,10 @@ object DesignUseCases {
         val delta = to - part.position
         val moved = design.schematic.movePart(partId, to)
         if (comp == null || (delta.x == 0.0 && delta.y == 0.0)) return design.copy(schematic = moved)
-        val oldPins = comp.symbol.pins.map { part.position + it.offset.rotate(part.rotation) }
-        fun isPin(p: Point) = oldPins.any { abs(it.x - p.x) < EPS && abs(it.y - p.y) < EPS }
-
-        var nextId = moved.freshId()
-        val wires = ArrayList<Wire>()
-        for (w in moved.wires) {
-            val a = w.segment.a; val b = w.segment.b
-            val ma = isPin(a); val mb = isPin(b)
-            when {
-                ma && mb -> wires += w.copy(segment = Segment(a + delta, b + delta))
-                !ma && !mb -> wires += w
-                else -> {
-                    val fixed = if (ma) b else a
-                    val oldEnd = if (ma) a else b
-                    val newEnd = oldEnd + delta
-                    val horizontal = abs(a.y - b.y) < EPS
-                    val aligned = abs(fixed.x - newEnd.x) < EPS || abs(fixed.y - newEnd.y) < EPS
-                    if (aligned) {
-                        wires += w.copy(segment = if (ma) Segment(newEnd, b) else Segment(a, newEnd))
-                    } else {
-                        val elbow = if (horizontal) Point(newEnd.x, fixed.y) else Point(fixed.x, newEnd.y)
-                        val first = Segment(fixed, elbow); val second = Segment(elbow, newEnd)
-                        wires += if (ma) w.copy(segment = second) else w.copy(segment = first)
-                        wires += if (ma) w.copy(id = nextId++, segment = first) else w.copy(id = nextId++, segment = second)
-                    }
-                }
-            }
+        val map = comp.symbol.pins.associate {
+            val old = part.position + it.offset.rotate(part.rotation)
+            old to old + delta
         }
-        return design.copy(schematic = moved.copy(wires = wires))
+        return design.copy(schematic = reattach(moved, map))
     }
 }

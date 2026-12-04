@@ -119,6 +119,33 @@ data class Schematic(
     }
 
     /**
+     * Nets that join two differently named labels (for example "VCC" and "5V" drawn on one wire).
+     * @return the two names and the position of the first label involved.
+     */
+    fun labelConflicts(pins: Map<String, Point>): List<Triple<String, String, Point>> {
+        val parent = HashMap<String, String>()
+        fun find(k: String): String {
+            val p = parent.getOrPut(k) { k }
+            if (p == k) return k
+            return find(p).also { parent[k] = it }
+        }
+        fun union(a: String, b: String) { parent[find(a)] = find(b) }
+        fun touching(p: Point) = wires.filter { it.segment.distanceTo(p) < EPS }
+        wires.forEach { w -> listOf(w.segment.a, w.segment.b).forEach { end -> touching(end).forEach { union("w${w.id}", "w${it.id}") } } }
+        labels.forEach { l ->
+            find("l${l.id}")
+            touching(l.position).forEach { union("l${l.id}", "w${it.id}") }
+            pins.filterValues { near(it, l.position) }.keys.forEach { union("l${l.id}", "p$it") }
+            labels.filter { it.id != l.id && near(it.position, l.position) }.forEach { union("l${l.id}", "l${it.id}") }
+        }
+        pins.forEach { (key, p) -> touching(p).forEach { union("p$key", "w${it.id}") } }
+        return labels.groupBy { find("l${it.id}") }.values.mapNotNull { group ->
+            val names = group.map { it.name }.distinct()
+            if (names.size > 1) Triple(names[0], names[1], group[0].position) else null
+        }
+    }
+
+    /**
      * Groups connected pin positions into nets. Wires connect at endpoints and T-junctions, not where
      * they merely cross. Labels with the same name join nets.
      * @param pins pin key (e.g. "R1.1") to sheet position.

@@ -15,6 +15,10 @@ data class Design(
     val boardHeight: Double = 80.0,
     /** Copper layers the user chose: 1 (single sided), 2 or 4. */
     val copperLayers: Int = 2,
+    /** Per-net trace width and clearance (net classes). */
+    val netRules: Map<String, NetRule> = emptyMap(),
+    val pours: List<Pour> = emptyList(),
+    val stackup: Stackup = Stackup(),
 ) {
     /** Layers of the [Board]: a single-sided board is a two-layer board that only routes on the bottom. */
     val boardLayers: Int get() = maxOf(2, copperLayers)

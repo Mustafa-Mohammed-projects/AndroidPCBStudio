@@ -1,6 +1,7 @@
 package com.pcbstudio.engine.autorouter
 
 import com.pcbstudio.domain.model.*
+import com.pcbstudio.engine.drc.Copper
 import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -57,21 +58,48 @@ class Autorouter(
         (pads.maxOf { it.center.x } - pads.minOf { it.center.x }) +
             (pads.maxOf { it.center.y } - pads.minOf { it.center.y })
 
+    /**
+     * Pads of [net] grouped by existing copper: pads already joined by traces, vias or a pour of this net form one
+     * group, so kept (manual) routing is reused instead of duplicated.
+     */
+    private fun padGroups(board: Board, net: String, pads: List<Pad>): List<List<Pad>> {
+        val all = (0 until board.copperLayers).toSet()
+        val items = pads.map { Copper(Segment(it.center, it.center), it.radius, net, all.filter { l -> it.isOn(l) }.toSet(), "pad") } +
+            board.traces.filter { it.net == net }.map { Copper(it.segment, it.width / 2, net, setOf(it.layer), "trace") } +
+            board.vias.filter { it.net == net }.map { v -> Copper(Segment(v.center, v.center), v.diameter / 2, net, all.filter { v.isOn(it) }.toSet(), "via") }
+        val parent = IntArray(items.size) { it }
+        fun find(i: Int): Int { var r = i; while (parent[r] != r) r = parent[r]; return r }
+        fun union(a: Int, b: Int) { parent[find(a)] = find(b) }
+        for (i in items.indices) for (j in i + 1 until items.size) {
+            if (items[i].sharesLayer(items[j]) && items[i].gap(items[j]) <= 1e-6) union(i, j)
+        }
+        board.pours.filter { it.net == net }.forEach { pour ->
+            val on = items.indices.filter { pour.layer in items[it].layers }
+            on.zipWithNext().forEach { (a, b) -> union(a, b) }
+        }
+        return pads.indices.groupBy { find(it) }.values.map { ids -> ids.map { pads[it] } }
+    }
+
     private fun routeNet(board: Board, net: String, pads: List<Pad>, cancelled: () -> Boolean): Pair<Board, Boolean> {
         var current = board
-        val connected = mutableListOf(pads.first())
-        val remaining = pads.drop(1).toMutableList()
+        val groups = padGroups(board, net, pads).toMutableList()
+        // Start from the biggest group, then always attach the group closest to the connected tree (Prim).
+        val connected = groups.removeAt(groups.indices.maxByOrNull { groups[it].size } ?: 0).toMutableList()
         var ok = true
-        while (remaining.isNotEmpty()) {
-            // Prim-style: always connect the pad closest to the already connected tree.
-            val (from, to) = connected.flatMap { c -> remaining.map { c to it } }
-                .minByOrNull { (a, b) -> a.center.distanceTo(b.center) }!!
+        while (groups.isNotEmpty()) {
+            var best: Triple<Double, Pad, Pad>? = null
+            var bestGroup = 0
+            for ((gi, g) in groups.withIndex()) for (c in connected) for (t in g) {
+                val d = c.center.distanceTo(t.center)
+                if (best == null || d < best.first) { best = Triple(d, c, t); bestGroup = gi }
+            }
+            val (_, from, to) = best!!
+            val group = groups.removeAt(bestGroup)
             val path = search(current, net, from, to, cancelled)
             if (path == null) ok = false else {
                 current = apply(current, net, from, to, path)
-                connected += to
+                connected += group
             }
-            remaining -= to
         }
         return current to ok
     }
@@ -81,7 +109,7 @@ class Autorouter(
         val rows = floor(board.height / grid).toInt() + 1
         val layers = board.copperLayers
         val usable = if (board.singleSided) listOf(layers - 1) else (0 until layers).toList()
-        val traceBlocked = obstacles(board, net, cols, rows, board.rules.traceWidth / 2)
+        val traceBlocked = obstacles(board, net, cols, rows, board.widthOf(net) / 2)
         val viaBlocked = obstacles(board, net, cols, rows, board.rules.viaDiameter / 2)
 
         fun cell(p: Point, layer: Int) = Node(
@@ -154,8 +182,8 @@ class Autorouter(
         // Sampling between cells can cut a corner by up to this much, so inflate obstacles by it.
         val slack = grid * 0.36
 
-        fun stamp(shape: Segment, radius: Double, layer: Int) {
-            val r = radius + half + rules.clearance + slack
+        fun stamp(shape: Segment, radius: Double, layer: Int, other: String?) {
+            val r = radius + half + board.clearanceBetween(net, other) + slack
             val x0 = max(0, floor((min(shape.a.x, shape.b.x) - r) / grid).toInt())
             val x1 = min(cols - 1, ceil((max(shape.a.x, shape.b.x) + r) / grid).toInt())
             val y0 = max(0, floor((min(shape.a.y, shape.b.y) - r) / grid).toInt())
@@ -166,11 +194,11 @@ class Autorouter(
         }
         for (l in 0 until board.copperLayers) {
             board.pads.filter { it.net != net && it.isOn(l) }
-                .forEach { stamp(Segment(it.center, it.center), it.radius, l) }
+                .forEach { stamp(Segment(it.center, it.center), it.radius, l, it.net) }
             board.traces.filter { it.net != net && it.layer == l }
-                .forEach { stamp(it.segment, it.width / 2, l) }
+                .forEach { stamp(it.segment, it.width / 2, l, it.net) }
             board.vias.filter { it.net != net && it.isOn(l) }
-                .forEach { stamp(Segment(it.center, it.center), it.diameter / 2, l) }
+                .forEach { stamp(Segment(it.center, it.center), it.diameter / 2, l, it.net) }
         }
         return map
     }
@@ -199,12 +227,12 @@ class Autorouter(
                 !collinear(points[start], points[i], points[i + 1])
             if (isCorner) {
                 if (points[start] != points[i]) {
-                    traces += Trace(Segment(points[start], points[i]), rules.traceWidth, path[i].layer, net)
+                    traces += Trace(Segment(points[start], points[i]), board.widthOf(net), path[i].layer, net)
                 }
                 start = i
             }
         }
-        if (path.size == 1) traces += Trace(Segment(from.center, to.center), rules.traceWidth, path[0].layer, net)
+        if (path.size == 1) traces += Trace(Segment(from.center, to.center), board.widthOf(net), path[0].layer, net)
         return board.copy(traces = board.traces + traces, vias = board.vias + vias)
     }
 

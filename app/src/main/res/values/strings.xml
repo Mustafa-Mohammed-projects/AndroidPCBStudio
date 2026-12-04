@@ -24,7 +24,6 @@
     <string name="measure">Measure</string>
     <string name="rotate">Rotate</string>
     <string name="autoroute">Autoroute</string>
-    <string name="demo_circuit">Demo: RC low-pass, 100 Hz square wave</string>
 
     <string name="project_name">Project name</string>
     <string name="create">Create</string>
@@ -49,7 +48,6 @@
     <string name="layout">Layout</string>
     <string name="ratsnest">Ratsnest</string>
     <string name="silk">Silkscreen</string>
-    <string name="parts_on_board">Components</string>
     <string name="top">Top</string>
     <string name="bottom">Bottom</string>
     <string name="drc_clean">No design-rule errors</string>
@@ -62,7 +60,6 @@
     <string name="pick_component">Pick a component first</string>
     <string name="components_count">%1$d components</string>
     <string name="all">All</string>
-    <string name="open_library">Components</string>
     <string name="untitled">Untitled</string>
     <string name="cat_resistor">Resistors</string><string name="cat_capacitor">Capacitors</string><string name="cat_inductor">Inductors</string>
     <string name="cat_diode">Diodes &amp; LEDs</string><string name="cat_transistor">Transistors</string><string name="cat_ic">ICs</string>
@@ -77,9 +74,6 @@
     <string name="import_ok">Imported: %1$s</string>
     <string name="import_failed">Import failed: %1$s</string>
     <string name="remove_component_confirm">Remove this component from the library? Copies already placed in projects will stop drawing.</string>
-    <string name="wire_color">Wire colour</string>
-    <string name="wire_width">Wire width</string>
-    <string name="wire_auto">Auto</string>
     <string name="edit_part">Name and note</string>
     <string name="part_name">Designator (e.g. U1, MCU1)</string>
     <string name="part_note">Note</string>
@@ -88,9 +82,52 @@
     <string name="err_reserved">Cannot start with #</string>
     <string name="err_too_long">Too long (12 characters max)</string>
     <string name="err_empty">Required</string>
-    <string name="layers">Layers</string>
     <string name="layers_n">%1$d layers</string>
     <string name="layers_1">1 layer</string>
-    <string name="layers_changed">Changing the layer count clears the routing.</string>
-    <string name="custom_category">My categories</string>
+    <string name="tool_move">Move</string>
+    <string name="tool_trace">Trace</string>
+    <string name="tool_via">Via</string>
+    <string name="tool_erase">Erase</string>
+    <string name="keep_manual">Keep my traces</string>
+    <string name="board_setup">Board setup</string>
+    <string name="err_no_net">Start on a pad or trace that belongs to a net.</string>
+    <string name="err_short">That would join two different nets.</string>
+    <string name="err_wrong_layer">That pad is on the other layer. Pick its layer or add a via.</string>
+    <string name="err_single_sided">Single-sided board: only the bottom layer, no vias.</string>
+    <string name="err_too_short">The trace is too short.</string>
+    <string name="warn_clearance">Added, but it is too close to other copper (see DRC).</string>
+    <string name="stackup">Stack-up</string>
+    <string name="thickness_mm">Board thickness (mm)</string>
+    <string name="copper_oz">Copper weight</string>
+    <string name="pours">Copper pours</string>
+    <string name="need_named_nets">Name a net with a net label (for example GND) to pour it or give it rules.</string>
+    <string name="pour_note">A pour fills the free area of the layer and connects to pads of its net. Islands are not removed and there is no thermal relief.</string>
+    <string name="net_rules">Net rules</string>
+    <string name="power_preset">Widen power nets (GND, VCC, +5V...) to 0.5 mm</string>
+    <string name="default_label">Default</string>
+    <string name="reroute_note">Rules apply to routing done afterwards: run the autorouter again.</string>
+    <string name="erc_title">Electrical check (ERC)</string>
+    <string name="erc_clean">No problems found.</string>
+    <string name="erc_unconnected_pin">%1$s: pin %2$s is not connected.</string>
+    <string name="erc_dangling">Net %1$s has only one pin (%2$s) connected.</string>
+    <string name="erc_label_conflict">Labels %1$s and %2$s are joined on one net.</string>
+    <string name="erc_lonely_label">Net label %1$s is not attached to a wire or pin.</string>
+    <string name="erc_no_ground">The circuit has no ground (GND).</string>
+    <string name="erc_unknown_part">%1$s: part %2$s is not in the library.</string>
+    <string name="erc_no_parts">The sheet has no parts.</string>
+    <string name="erc_note">The library has no electrical pin types, so ERC checks connections and names only. It cannot find two outputs driving one net.</string>
+    <string name="sim_empty">Nothing to simulate yet. Add a source (Signal Sine, DC Source or a battery), resistors, capacitors or diodes, and a GND port, then come back.</string>
+    <string name="sim_span">Time span</string>
+    <string name="sim_auto">Auto</string>
+    <string name="sim_failed">Simulation failed: %1$s</string>
+    <string name="sim_problems">Cannot simulate: %1$s</string>
+    <string name="sim_skipped">Not simulated (no model): %1$s</string>
+    <string name="sim_note">Simplified SPICE: R, C, L, diodes and sources. Transistors and ICs are not simulated.</string>
+    <string name="sim_cursor_hint">Tap or drag on the plot to read values.</string>
+    <string name="sim_stats">Measurements of %1$s</string>
+    <string name="sim_vmin">Min</string>
+    <string name="sim_vmax">Max</string>
+    <string name="sim_vpp">Pk-Pk</string>
+    <string name="sim_mean">Mean</string>
+    <string name="sim_freq">Frequency</string>
 </resources>

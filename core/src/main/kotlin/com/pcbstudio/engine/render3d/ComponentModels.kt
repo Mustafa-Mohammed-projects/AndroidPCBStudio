@@ -109,7 +109,7 @@ internal object ComponentModels {
     }
 
     // ---- 5x7 raised lettering -------------------------------------------------------------------------------------
-    private val FONT: Map<Char, String> = mapOf(
+    internal val FONT: Map<Char, String> = mapOf(
         '0' to ".###.#...##..###.#.###..##...#.###.",
         '1' to "..#...##....#....#....#....#...###.",
         '2' to ".###.#...#....#...#...#...#...#####",

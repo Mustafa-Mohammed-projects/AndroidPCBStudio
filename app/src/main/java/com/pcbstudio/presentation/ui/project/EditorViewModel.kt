@@ -27,6 +27,7 @@ import com.pcbstudio.engine.render3d.MeshFactory
 import com.pcbstudio.engine.render3d.ModelExporter
 import com.pcbstudio.engine.schematic.History
 import com.pcbstudio.engine.schematic.Schematic
+import com.pcbstudio.utils.ImageExport
 import com.pcbstudio.utils.ProjectCodec
 import com.pcbstudio.utils.writeBytes
 import com.pcbstudio.utils.zip
@@ -62,6 +63,8 @@ enum class ExportType(val fileName: String) {
     FABRICATION("fabrication.zip"), BOM("bom.csv"), PLACEMENT("pick-and-place.csv"),
     PROJECT("design.pcbproj"), GLB("board.glb"), STL("board.stl"),
     SCHEMATIC_SVG("schematic.svg"), BOARD_SVG("board.svg"),
+    SCHEMATIC_PNG("schematic.png"), BOARD_PNG("board.png"),
+    SCHEMATIC_PDF("schematic.pdf"), BOARD_PDF("board.pdf"),
 }
 
 /** Owns the open design, its undo history, background DRC and saving. */
@@ -102,6 +105,13 @@ class EditorViewModel @Inject constructor(
     fun editSchematic(change: (Schematic) -> Schematic) = edit { d ->
         val next = change(d.schematic)
         if (next == d.schematic) d else d.copy(schematic = next, traces = emptyList(), vias = emptyList())
+    }
+
+    /** Rotates a schematic part by 90 degrees; its wires follow the pins (one undo step). */
+    fun rotatePart(partId: Long) = edit { d ->
+        DesignUseCases.rotatePartWithWires(d, partId).let { r ->
+            if (r.schematic == d.schematic) d else r.copy(traces = emptyList(), vias = emptyList())
+        }
     }
 
     /** Names the project (shown in the title bar and printed on the board silkscreen). */
@@ -145,12 +155,13 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    fun autoroute() {
+    /** Routes the board; with [keepExisting] hand-drawn traces stay and only missing connections are added. */
+    fun autoroute(keepExisting: Boolean = false) {
         if (!state.value.loaded || state.value.busy) return
         mutable.update { it.copy(busy = true) }
         viewModelScope.launch {
             val result = runCatching {
-                withContext(Dispatchers.Default) { DesignUseCases.autoroute(history.present) { !isActive } }
+                withContext(Dispatchers.Default) { DesignUseCases.autoroute(history.present, { !isActive }, keepExisting) }
             }
             mutable.update { it.copy(busy = false) }
             result.onSuccess { r ->
@@ -167,7 +178,7 @@ class EditorViewModel @Inject constructor(
                 val bytes = withContext(Dispatchers.Default) {
                     val board = DesignUseCases.board(design)
                     when (type) {
-                        ExportType.FABRICATION -> zip(gerber.export(board))
+                        ExportType.FABRICATION -> zip(gerber.export(board, "board", DesignUseCases.placements(design), state.value.name))
                         ExportType.BOM -> AssemblyExporter.bom(DesignUseCases.placements(design)).toByteArray()
                         ExportType.PLACEMENT -> AssemblyExporter.pickAndPlace(DesignUseCases.placements(design)).toByteArray()
                         ExportType.PROJECT -> ProjectCodec.encode(design).toByteArray()
@@ -176,6 +187,20 @@ class EditorViewModel @Inject constructor(
                         ExportType.SCHEMATIC_SVG -> {
                             val shapes = SchematicScene.build(design.schematic, ComponentLibrary::byId)
                             SvgExporter.export(shapes, boundsOf(shapes).expand(6.0), Palette.PAPER).toByteArray()
+                        }
+                        ExportType.SCHEMATIC_PNG, ExportType.SCHEMATIC_PDF -> {
+                            val shapes = SchematicScene.build(design.schematic, ComponentLibrary::byId)
+                            val view = boundsOf(shapes).expand(6.0)
+                            if (type == ExportType.SCHEMATIC_PNG) ImageExport.png(shapes, view, Palette.PAPER, Palette.PAPER.background, 8f)
+                            else ImageExport.pdf(shapes, view, Palette.PAPER, Palette.PAPER.background)
+                        }
+                        ExportType.BOARD_PNG, ExportType.BOARD_PDF -> {
+                            val cfg: AppSettings = settings.value
+                            val style = PcbStyle(color = cfg.boardColor, finish = cfg.finish)
+                            val shapes = PcbScene.build(board, DesignUseCases.placements(design), style, state.value.name)
+                            val view = Bounds(-3.0, -3.0, board.width + 4, board.height + 4)
+                            if (type == ExportType.BOARD_PNG) ImageExport.png(shapes, view, Palette.PAPER, Palette.PAPER.background, 16f)
+                            else ImageExport.pdf(shapes, view, Palette.PAPER, Palette.PAPER.background)
                         }
                         ExportType.BOARD_SVG -> {
                             val cfg: AppSettings = settings.value

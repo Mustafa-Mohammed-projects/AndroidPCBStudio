@@ -75,6 +75,13 @@ object ComponentLibrary : ComponentProvider {
         SymbolArt.build(kind, listOf(PinSpec("1", net)), rail = rail), none, Model3D(BodyShape.BOX, 0), "", null, true, net,
     )
 
+    /** Virtual test source (not on the board). Pin 1 is +, pin 2 is -. */
+    private fun source(name: String, value: String, spice: String) = Component(
+        "source-" + name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-'), name, value, "V", SOURCE,
+        SymbolArt.build(SymbolKind.SOURCE_AC, listOf(PinSpec("1", "+"), PinSpec("2", "-"))), none, Model3D(BodyShape.BOX, 0), "",
+        spice, true,
+    )
+
     private fun build(): List<Component> {
         val out = mutableListOf<Component>()
         val f = Footprints
@@ -82,6 +89,14 @@ object ComponentLibrary : ComponentProvider {
         val polar = listOf("+", "-")
         val diodePins = listOf("A", "K")
         val smdDiodePins = listOf("K", "A")
+
+        // Virtual signal sources for the simulator.
+        out += source("Signal Sine 1V 1kHz", "1V 1kHz", "V {1} {2} SIN 1 1k 0")
+        out += source("Signal Sine 5V 50Hz", "5V 50Hz", "V {1} {2} SIN 5 50 0")
+        out += source("Signal Square 5V 1kHz", "5V 1kHz", "V {1} {2} SQUARE 5 1k 0.5")
+        out += source("Signal Square 3.3V 100Hz", "3.3V 100Hz", "V {1} {2} SQUARE 3.3 100 0.5")
+        out += source("DC Source 5V", "5V", "V {1} {2} DC 5")
+        out += source("DC Source 12V", "12V", "V {1} {2} DC 12")
 
         // Power ports.
         out += power("GND", "GND", GROUND)
@@ -318,10 +333,10 @@ object ComponentLibrary : ComponentProvider {
             out += part(n, MISC, f.inline("Buzzer-12mm", 2, 7.6, 12.0, 12.0, 9.5), 0x101010, polar, BUZZER, shape = BodyShape.CYLINDER, value = n, prefix = "BZ")
         }
         out += part("Speaker 8 ohm", MISC, f.inline("Speaker-P5", 2, 5.0, 28.0, 28.0, 10.0, 2.2, 1.2), 0x222222, polar, BUZZER, shape = BodyShape.CYLINDER, value = "8R", prefix = "LS")
-        out += part("Battery 9V", SOURCE, f.inline("Snap-9V", 2, 12.0, 26.0, 17.0, 48.0, 2.4, 1.2), 0x212F3C, polar, BATTERY, value = "9V")
-        out += part("Battery AA 1.5V", SOURCE, f.inline("Holder-AA", 2, 50.0, 55.0, 15.0, 15.0, 2.4, 1.2), 0x1F618D, polar, BATTERY, value = "1.5V")
-        out += part("Battery CR2032 3V", SOURCE, f.inline("Holder-CR2032", 2, 20.0, 21.0, 21.0, 5.0, 2.4, 1.2), 0xAAB7B8, polar, BATTERY, shape = BodyShape.CYLINDER, value = "3V")
-        out += part("LiPo 3.7V", SOURCE, f.inline("JST-PH-2-LiPo", 2, 2.0, 7.0, 4.5, 6.0, 1.2, 0.7), 0xF5F5DC, polar, BATTERY, value = "3.7V")
+        out += part("Battery 9V", SOURCE, f.inline("Snap-9V", 2, 12.0, 26.0, 17.0, 48.0, 2.4, 1.2), 0x212F3C, polar, BATTERY, value = "9V", spice = "V {1} {2} DC 9")
+        out += part("Battery AA 1.5V", SOURCE, f.inline("Holder-AA", 2, 50.0, 55.0, 15.0, 15.0, 2.4, 1.2), 0x1F618D, polar, BATTERY, value = "1.5V", spice = "V {1} {2} DC 1.5")
+        out += part("Battery CR2032 3V", SOURCE, f.inline("Holder-CR2032", 2, 20.0, 21.0, 21.0, 5.0, 2.4, 1.2), 0xAAB7B8, polar, BATTERY, shape = BodyShape.CYLINDER, value = "3V", spice = "V {1} {2} DC 3")
+        out += part("LiPo 3.7V", SOURCE, f.inline("JST-PH-2-LiPo", 2, 2.0, 7.0, 4.5, 6.0, 1.2, 0.7), 0xF5F5DC, polar, BATTERY, value = "3.7V", spice = "V {1} {2} DC 3.7")
         out += part("DC Motor", MOTOR, f.inline("Motor-P5", 2, 5.08, 25.0, 25.0, 20.0, 2.4, 1.3), 0xB0B5BA, two, MOTOR_S, shape = BodyShape.CYLINDER, value = "M")
         out += part("Vibration Motor", MOTOR, f.inline("Motor-P3", 2, 2.54, 10.0, 10.0, 3.5, 1.6, 0.9), 0xB0B5BA, two, MOTOR_S, shape = BodyShape.CYLINDER, value = "M")
         out += part("Fan 12V", MOTOR, f.inline("Fan-2pin", 2, 2.54, 40.0, 40.0, 10.0, 1.8, 1.0), 0x1C2833, two, MOTOR_S, value = "Fan")

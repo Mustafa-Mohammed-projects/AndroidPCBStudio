@@ -107,7 +107,7 @@ class GerberTest {
     @Test fun producesAllFiles() {
         val files = GerberExporter().export(board, "t")
         assertEquals(setOf("t-F_Cu.gtl", "t-In1_Cu.g1", "t-In2_Cu.g2", "t-B_Cu.gbl", "t-F_Mask.gts",
-            "t-B_Mask.gbs", "t-Edge_Cuts.gm1", "t-PTH.drl", "t-via-L1-L2.drl"), files.keys)
+            "t-B_Mask.gbs", "t-F_Paste.gtp", "t-B_Paste.gbp", "t-F_Silk.gto", "t-B_Silk.gbo", "t-Edge_Cuts.gm1", "t-stackup.txt", "t-PTH.drl", "t-via-L1-L2.drl"), files.keys)
     }
 
     @Test fun copperSyntaxAndCoordinates() {
@@ -221,7 +221,10 @@ class LibraryAndModelTest {
             assertTrue(c.datasheetUrl.startsWith("https://"))
             assertTrue(MeshFactory.component(c).all { it.vertexCount > 0 })
         }
-        all.filter { !it.isPhysical }.forEach { assertEquals(it.id, 1, it.symbol.pins.size); assertNotNull(it.powerNet) }
+        all.filter { !it.isPhysical }.forEach {
+            if (it.powerNet != null) assertEquals(it.id, 1, it.symbol.pins.size)
+            else { assertEquals(it.id, 2, it.symbol.pins.size); assertNotNull(it.spiceModel) }
+        }
     }
 
     @Test fun searchFilters() {

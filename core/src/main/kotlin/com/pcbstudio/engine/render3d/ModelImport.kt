@@ -47,6 +47,47 @@ object ModelImport {
         return listOf(Mesh(tris.data.toFloatArray(), rgb))
     }
 
+    /**
+     * Binary or ASCII STL. STL has no colour, so [rgb] is used. @param zUp most CAD exports are Z-up and get rotated
+     * to Y up. @param unitMm millimetres per file unit (STL files are almost always in mm).
+     */
+    fun stl(bytes: ByteArray, rgb: Int, unitMm: Double = 1.0, zUp: Boolean = true): List<Mesh> {
+        val tris = Tris()
+        val k = unitMm.toFloat()
+        fun v(x: Float, y: Float, z: Float) = if (zUp) floatArrayOf(x * k, z * k, -y * k) else floatArrayOf(x * k, y * k, z * k)
+        val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val binaryCount = if (bytes.size >= 84) bb.getInt(80).toLong() and 0xFFFFFFFFL else -1L
+        if (binaryCount >= 0 && 84 + binaryCount * 50 == bytes.size.toLong()) {
+            require(binaryCount <= MAX_TRIANGLES) { "Model has more than $MAX_TRIANGLES triangles" }
+            var o = 84
+            repeat(binaryCount.toInt()) {
+                val p = (0 until 3).map { i ->
+                    val b = o + 12 + i * 12
+                    v(bb.getFloat(b), bb.getFloat(b + 4), bb.getFloat(b + 8))
+                }
+                require(p.all { a -> a.all { it.isFinite() } }) { "STL: bad number" }
+                tris.add(p[0], p[1], p[2])
+                o += 50
+            }
+        } else {
+            val text = String(bytes, Charsets.US_ASCII)
+            require(text.trimStart().startsWith("solid")) { "STL: not a binary or ASCII STL file" }
+            val pts = ArrayList<FloatArray>()
+            for (raw in text.lineSequence()) {
+                val line = raw.trim()
+                if (!line.startsWith("vertex")) continue
+                val t = line.split(Regex("\\s+"))
+                require(t.size >= 4) { "STL: bad vertex" }
+                val p = v(t[1].toFloat(), t[2].toFloat(), t[3].toFloat())
+                require(p.all { it.isFinite() }) { "STL: bad number" }
+                pts += p
+                if (pts.size == 3) { tris.add(pts[0], pts[1], pts[2]); pts.clear() }
+            }
+        }
+        require(tris.count > 0) { "STL has no triangles" }
+        return listOf(Mesh(tris.data.toFloatArray(), rgb))
+    }
+
     private fun srgb(linear: Double) = (linear.coerceIn(0.0, 1.0).pow(1 / 2.2) * 255 + 0.5).toInt().coerceIn(0, 255)
 
     private fun num(v: Any?): Double = (v as? Double) ?: throw IllegalArgumentException("GLB: expected a number")

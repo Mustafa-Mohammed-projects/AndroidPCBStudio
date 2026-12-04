@@ -23,7 +23,6 @@
     <string name="measure">قياس</string>
     <string name="rotate">تدوير</string>
     <string name="autoroute">توجيه تلقائي</string>
-    <string name="demo_circuit">مثال: مرشح RC بموجة مربعة 100 هرتز</string>
 
     <string name="project_name">اسم المشروع</string>
     <string name="create">إنشاء</string>
@@ -48,7 +47,6 @@
     <string name="layout">تصميم</string>
     <string name="ratsnest">خطوط الاتصال</string>
     <string name="silk">الكتابة على اللوحة</string>
-    <string name="parts_on_board">المكونات</string>
     <string name="top">علوي</string>
     <string name="bottom">سفلي</string>
     <string name="drc_clean">لا توجد أخطاء في قواعد التصميم</string>
@@ -61,7 +59,6 @@
     <string name="pick_component">اختر مكوّناً أولاً</string>
     <string name="components_count">%1$d مكوّن</string>
     <string name="all">الكل</string>
-    <string name="open_library">المكونات</string>
     <string name="untitled">بدون اسم</string>
     <string name="cat_resistor">مقاومات</string><string name="cat_capacitor">مكثفات</string><string name="cat_inductor">ملفات</string>
     <string name="cat_diode">ثنائيات وLED</string><string name="cat_transistor">ترانزستورات</string><string name="cat_ic">دوائر متكاملة</string>
@@ -76,9 +73,6 @@
     <string name="import_ok">تم الاستيراد: %1$s</string>
     <string name="import_failed">فشل الاستيراد: %1$s</string>
     <string name="remove_component_confirm">حذف هذا العنصر من المكتبة؟ النسخ الموضوعة في المشاريع ستتوقف عن الظهور.</string>
-    <string name="wire_color">لون السلك</string>
-    <string name="wire_width">سمك السلك</string>
-    <string name="wire_auto">تلقائي</string>
     <string name="edit_part">الاسم والملاحظة</string>
     <string name="part_name">الرمز (مثل U1 أو MCU1)</string>
     <string name="part_note">ملاحظة</string>
@@ -87,9 +81,52 @@
     <string name="err_reserved">لا يبدأ بـ #</string>
     <string name="err_too_long">طويل جداً (12 حرفاً كحد أقصى)</string>
     <string name="err_empty">مطلوب</string>
-    <string name="layers">الطبقات</string>
     <string name="layers_n">%1$d طبقات</string>
     <string name="layers_1">طبقة واحدة</string>
-    <string name="layers_changed">تغيير عدد الطبقات يمسح التوجيه.</string>
-    <string name="custom_category">فئاتي</string>
+    <string name="tool_move">تحريك</string>
+    <string name="tool_trace">مسار</string>
+    <string name="tool_via">Via</string>
+    <string name="tool_erase">مسح</string>
+    <string name="keep_manual">إبقاء مساراتي</string>
+    <string name="board_setup">إعداد اللوحة</string>
+    <string name="err_no_net">ابدأ من وسادة أو مسار ينتمي إلى شبكة.</string>
+    <string name="err_short">هذا سيصل شبكتين مختلفتين.</string>
+    <string name="err_wrong_layer">الوسادة على الطبقة الأخرى. اختر طبقتها أو أضف Via.</string>
+    <string name="err_single_sided">لوحة بوجه واحد: الطبقة السفلية فقط وبدون Via.</string>
+    <string name="err_too_short">المسار قصير جدًا.</string>
+    <string name="warn_clearance">أُضيف، لكنه قريب جدًا من نحاس آخر (راجع DRC).</string>
+    <string name="stackup">تكديس الطبقات</string>
+    <string name="thickness_mm">سماكة اللوحة (مم)</string>
+    <string name="copper_oz">وزن النحاس</string>
+    <string name="pours">صب النحاس</string>
+    <string name="need_named_nets">سمِّ شبكة بوسم شبكة (مثل GND) لصبها أو لتطبيق قواعد عليها.</string>
+    <string name="pour_note">الصب يملأ المساحة الحرة من الطبقة ويتصل بوسادات شبكته. لا تُزال الجزر ولا يوجد thermal relief.</string>
+    <string name="net_rules">قواعد الشبكات</string>
+    <string name="power_preset">توسيع شبكات الطاقة (GND وVCC و+5V…) إلى 0.5 مم</string>
+    <string name="default_label">افتراضي</string>
+    <string name="reroute_note">القواعد تسري على التوجيه الذي يتم بعدها: شغّل الموجّه الآلي من جديد.</string>
+    <string name="erc_title">الفحص الكهربائي (ERC)</string>
+    <string name="erc_clean">لا توجد مشاكل.</string>
+    <string name="erc_unconnected_pin">%1$s: الرجل %2$s غير موصولة.</string>
+    <string name="erc_dangling">الشبكة %1$s فيها رجل واحدة فقط موصولة (%2$s).</string>
+    <string name="erc_label_conflict">الوسمان %1$s و%2$s متصلان على شبكة واحدة.</string>
+    <string name="erc_lonely_label">وسم الشبكة %1$s غير متصل بسلك أو رجل.</string>
+    <string name="erc_no_ground">الدائرة بلا أرضي (GND).</string>
+    <string name="erc_unknown_part">%1$s: العنصر %2$s غير موجود في المكتبة.</string>
+    <string name="erc_no_parts">المخطط بلا عناصر.</string>
+    <string name="erc_note">المكتبة لا تحدد أنواع الأرجل الكهربائية، لذا يفحص ERC التوصيلات والأسماء فقط، ولا يكشف مخرجين يغذيان شبكة واحدة.</string>
+    <string name="sim_empty">لا يوجد ما يُحاكى بعد. أضف مصدرًا (Signal Sine أو DC Source أو بطارية) ومقاومات أو مكثفات أو دايودات ومنفذ GND، ثم عد إلى هنا.</string>
+    <string name="sim_span">المدى الزمني</string>
+    <string name="sim_auto">تلقائي</string>
+    <string name="sim_failed">فشلت المحاكاة: %1$s</string>
+    <string name="sim_problems">تعذّرت المحاكاة: %1$s</string>
+    <string name="sim_skipped">لم تُحاكَ (بلا نموذج): %1$s</string>
+    <string name="sim_note">SPICE مبسّط: مقاومات ومكثفات وملفات ودايودات ومصادر. الترانزستورات والشرائح غير مدعومة.</string>
+    <string name="sim_cursor_hint">المس المنحنى أو اسحب عليه لقراءة القيم.</string>
+    <string name="sim_stats">قياسات %1$s</string>
+    <string name="sim_vmin">أدنى</string>
+    <string name="sim_vmax">أعلى</string>
+    <string name="sim_vpp">قمة-قمة</string>
+    <string name="sim_mean">المتوسط</string>
+    <string name="sim_freq">التردد</string>
 </resources>

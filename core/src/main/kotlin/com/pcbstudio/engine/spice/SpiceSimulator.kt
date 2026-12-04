@@ -17,7 +17,7 @@ sealed interface Element {
     data class Capacitor(override val a: String, override val b: String, val farads: Double, val initialVolts: Double = 0.0) : Element
     data class Inductor(override val a: String, override val b: String, val henries: Double, val initialAmps: Double = 0.0) : Element
     /** Independent voltage source, + at [a]. [wave] gives volts at time t. */
-    data class VoltageSource(override val a: String, override val b: String, val wave: (Double) -> Double) : Element
+    data class VoltageSource(override val a: String, override val b: String, val freq: Double? = null, val wave: (Double) -> Double) : Element
     /** Current [amps] flows from [a] through the source into [b]. */
     data class CurrentSource(override val a: String, override val b: String, val amps: Double) : Element
     /** Shockley diode, anode [a], cathode [b]. */

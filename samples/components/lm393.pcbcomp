@@ -1,0 +1,62 @@
+{
+ "format": "pcbstudio-component",
+ "version": 1,
+ "components": [
+  {
+   "name": "LM393 Comparator",
+   "category": "IC",
+   "value": "LM393",
+   "refPrefix": "U",
+   "footprint": "SOIC-8",
+   "symbol": {
+    "kind": "box",
+    "pins": [
+     {
+      "number": "1",
+      "name": "OUT1",
+      "side": "right"
+     },
+     {
+      "number": "2",
+      "name": "IN1-",
+      "side": "left"
+     },
+     {
+      "number": "3",
+      "name": "IN1+",
+      "side": "left"
+     },
+     {
+      "number": "4",
+      "name": "GND",
+      "side": "bottom"
+     },
+     {
+      "number": "5",
+      "name": "IN2+",
+      "side": "left"
+     },
+     {
+      "number": "6",
+      "name": "IN2-",
+      "side": "left"
+     },
+     {
+      "number": "7",
+      "name": "OUT2",
+      "side": "right"
+     },
+     {
+      "number": "8",
+      "name": "VCC",
+      "side": "top"
+     }
+    ]
+   },
+   "model3d": {
+    "color": "#2A2A2A",
+    "shape": "box"
+   }
+  }
+ ]
+}

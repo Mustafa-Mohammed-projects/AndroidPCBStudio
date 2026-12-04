@@ -11,7 +11,7 @@ import kotlin.math.max
 /** Symbol family drawn in ANSI style (zig-zag resistor, looped inductor, triangle diode...). */
 enum class SymbolKind {
     RES, POT, CAP, CAP_POLAR, IND, DIO, ZENER, SCHOTTKY, LED, NPN, PNP, NMOS, PMOS, OPAMP,
-    XTAL, FUSE, PUSH, SPDT, XFMR, BUZZER, MOTOR_S, LDR, OPTO_S, BATTERY, GROUND, RAIL, BOX, HEADER,
+    XTAL, FUSE, PUSH, SPDT, XFMR, BUZZER, MOTOR_S, LDR, OPTO_S, BATTERY, SOURCE_AC, GROUND, RAIL, BOX, HEADER,
 }
 
 /** Pin as given by the footprint: its pad number and (maybe empty) name. */
@@ -159,6 +159,13 @@ object SymbolArt {
                 s.line(-1.6, -3.4, -1.6, 3.4, 0.45); s.line(-0.2, -1.8, -0.2, 1.8, 0.7)
                 s.line(1.2, -3.4, 1.2, 3.4, 0.45); s.line(2.6, -1.8, 2.6, 1.8, 0.7)
                 s.text("+", -3.4, -2.2, 1.6, Role.BODY, bold = true)
+            }
+            SymbolKind.SOURCE_AC -> {
+                s.circle(0.0, 0.0, 4.2, Role.FILL)
+                s.polyline(-2.6, 0.0, -1.7, -1.8, -0.6, -2.2, 0.0, 0.0, 0.6, 2.2, 1.7, 1.8, 2.6, 0.0, w = 0.35)
+                s.line(0.0, -7.62, 0.0, -4.2); s.line(0.0, 4.2, 0.0, 7.62)
+                s.text("+", 2.0, -6.2, 1.6, Role.BODY, bold = true)
+                listOf(pin(pins[0], 0.0, -7.62, PinSide.UP), pin(pins[1], 0.0, 7.62, PinSide.DOWN))
             }
             SymbolKind.GROUND -> {
                 s.line(0.0, 0.0, 0.0, 2.54); s.line(-2.54, 2.54, 2.54, 2.54, 0.4); s.line(-1.6, 3.7, 1.6, 3.7, 0.4); s.line(-0.7, 4.9, 0.7, 4.9, 0.4)

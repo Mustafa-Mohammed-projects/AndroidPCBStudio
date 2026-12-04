@@ -22,6 +22,7 @@ object Ratsnest {
                 if (items[i].sharesLayer(items[j]) && items[i].gap(items[j]) <= 1e-6) parent[find(i)] = find(j)
             }
         }
+        board.unitePours(items) { a, b -> parent[find(a)] = find(b) }
         val out = ArrayList<Segment>()
         // Pads come first in copper(), so pad index equals copper index.
         board.pads.indices.filter { board.pads[it].net != null }.groupBy { board.pads[it].net!! }.values.forEach { ids ->

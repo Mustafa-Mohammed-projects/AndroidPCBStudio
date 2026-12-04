@@ -87,6 +87,8 @@ object CustomComponents {
         require(scale in 0.001..1000.0) { "$name model3d: scale out of range" }
         val meshes: List<Mesh>? = when {
             m["glbBase64"] != null -> ModelImport.glb(decodeBase64(str(m, "glbBase64", name, true)!!), (unit ?: 1000.0) * scale)
+            m["stlBase64"] != null -> ModelImport.stl(decodeBase64(str(m, "stlBase64", name, true)!!), rgb, (unit ?: 1.0) * scale,
+                str(m, "upAxis", name)?.lowercase() != "y")
             m["obj"] != null -> ModelImport.obj(str(m, "obj", name, true)!!, rgb, (unit ?: 1.0) * scale, str(m, "upAxis", name)?.lowercase() == "z")
             else -> null
         }

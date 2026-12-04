@@ -55,6 +55,16 @@ object PcbScene {
         val layers = (0 until board.copperLayers).filter { real.not() || it == 0 || it == board.copperLayers - 1 }.sortedDescending()
         for (layer in layers) {
             if ((layer == 0 && !style.showTop) || (layer == board.copperLayers - 1 && !style.showBottom)) continue
+            for (pour in board.pours.filter { it.layer == layer }) {
+                val inset = board.rules.edgeClearance
+                val base = if (real) c(style.color.trace, if (layer == 0) 215 else 80) else traceColor(layer).let { (it and 0xFFFFFF) or (110 shl 24) }
+                out += PolyShape(roundedRect(inset, inset, w - 2 * inset, h - 2 * inset, 0.5), true, base, null, 0.0)
+                val gap = c(if (real) mask else 0x12281F)
+                val clr = board.clearanceOf(pour)
+                for (p in board.pads.filter { it.net != pour.net && it.isOn(layer) }) out += CircleShape(p.center, p.radius + clr, gap, null, 0.0)
+                for (v in board.vias.filter { it.net != pour.net && it.isOn(layer) }) out += CircleShape(v.center, v.diameter / 2 + clr, gap, null, 0.0)
+                for (t in board.traces.filter { it.net != pour.net && it.layer == layer }) out += LineShape(t.segment.a, t.segment.b, t.width + 2 * clr, gap)
+            }
             for (t in board.traces.filter { it.layer == layer }) {
                 if (real && layer == 0) out += LineShape(t.segment.a, t.segment.b, t.width + 0.14, c(0x000000, 70))
                 out += LineShape(t.segment.a, t.segment.b, t.width, traceColor(layer))

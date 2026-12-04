@@ -23,6 +23,9 @@ object ProjectCodec {
         d.layout.forEach { (ref, e) -> line("PLACE", ref, e.at.x, e.at.y, e.rotation) }
         d.traces.forEach { line("TRACE", it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y, it.width, it.layer, it.net) }
         d.vias.forEach { line("VIA", it.center.x, it.center.y, it.diameter, it.drill, it.net, it.fromLayer, it.toLayer) }
+        d.netRules.filterValues { !it.isDefault }.forEach { (net, r) -> line("NETRULE", net, r.width ?: "-", r.clearance ?: "-") }
+        d.pours.forEach { line("POUR", it.layer, it.net, it.clearance ?: "-") }
+        line("STACK", d.stackup.thickness, d.stackup.copperOz)
     }
 
     /** @throws IllegalArgumentException for unknown or malformed input. */
@@ -38,6 +41,9 @@ object ProjectCodec {
         var width = 100.0
         var height = 80.0
         var layers = 2
+        val netRules = LinkedHashMap<String, NetRule>()
+        val pours = mutableListOf<Pour>()
+        var stackup = Stackup()
         for (raw in lines.drop(1)) {
             val f = raw.split('\t').map(::unesc)
             fun d(i: Int): Double = f[i].toDouble().also { require(it.isFinite()) { "Bad number" } }
@@ -56,12 +62,18 @@ object ProjectCodec {
                     "PLACE" -> layout[f[1]] = LayoutEntry(p(2), f[4].toInt())
                     "TRACE" -> traces += Trace(Segment(p(1), p(3)), d(5), f[6].toInt(), f[7])
                     "VIA" -> vias += Via(p(1), d(3), d(4), f[5], f[6].toInt(), f[7].toInt())
+                    "NETRULE" -> netRules[f[1]] = NetRule(
+                        f.getOrNull(2)?.toDoubleOrNull()?.takeIf { it in 0.05..10.0 },
+                        f.getOrNull(3)?.toDoubleOrNull()?.takeIf { it in 0.05..5.0 })
+                    "POUR" -> pours += Pour(f[1].toInt(), f[2], f.getOrNull(3)?.toDoubleOrNull()?.takeIf { it in 0.05..5.0 })
+                    "STACK" -> stackup = Stackup(d(1).coerceIn(0.4, 4.0), d(2).coerceIn(0.25, 4.0))
                     else -> throw IllegalArgumentException("Unknown record ${f[0]}")
                 }
             } catch (e: IndexOutOfBoundsException) {
                 throw IllegalArgumentException("Truncated record: ${f[0]}", e)
             }
         }
-        return Design(Schematic(parts, wires, labels), layout, traces, vias, width, height, layers)
+        return Design(Schematic(parts, wires, labels), layout, traces, vias, width, height, layers,
+            netRules, pours.filter { it.layer in 0 until maxOf(2, layers) }, stackup)
     }
 }

@@ -42,7 +42,10 @@ import com.pcbstudio.domain.graphics.Bounds
 import com.pcbstudio.domain.graphics.Palette
 import com.pcbstudio.domain.model.Design
 import com.pcbstudio.domain.model.Point
+import com.pcbstudio.domain.graphics.LineShape
+import com.pcbstudio.domain.graphics.argb
 import com.pcbstudio.domain.usecase.DesignUseCases
+import com.pcbstudio.domain.usecase.RoutingUseCases
 import com.pcbstudio.engine.render2d.PcbScene
 import com.pcbstudio.engine.render2d.PcbStyle
 import com.pcbstudio.engine.render2d.ViewMode
@@ -55,7 +58,8 @@ import com.pcbstudio.presentation.icons.AppIcons
 import com.pcbstudio.presentation.ui.project.EditorState
 
 /**
- * PCB view. REALISTIC shows the finished board (mask colour from settings, silkscreen, component bodies);
+ * PCB view. Tools: move footprints, draw traces by hand (drag between pads or traces), place vias, erase.
+ * REALISTIC shows the finished board (mask colour from settings, silkscreen, component bodies);
  * LAYOUT is the editing view with layer colours. Drag a footprint to move it, tap to select, rotate with the button.
  */
 @Composable
@@ -64,7 +68,7 @@ fun PcbEditorScreen(
     settings: AppSettings,
     canvas: CanvasState,
     onEdit: ((Design) -> Design) -> Unit,
-    onAutoroute: () -> Unit,
+    onAutoroute: (Boolean) -> Unit,
 ) {
     var mode by rememberSaveable { mutableStateOf(ViewMode.REALISTIC) }
     var showTop by rememberSaveable { mutableStateOf(true) }
@@ -72,6 +76,13 @@ fun PcbEditorScreen(
     var showRatsnest by rememberSaveable { mutableStateOf(true) }
     var showSilk by rememberSaveable { mutableStateOf(true) }
     var showDrc by rememberSaveable { mutableStateOf(false) }
+    var tool by rememberSaveable { mutableStateOf(PcbTool.MOVE) }
+    var activeLayer by rememberSaveable { mutableStateOf(0) }
+    var keepManual by rememberSaveable { mutableStateOf(true) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var showSetup by remember { mutableStateOf(false) }
+    var traceFrom by remember { mutableStateOf<Point?>(null) }
+    var traceTo by remember { mutableStateOf<Point?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
     var dragRef by remember { mutableStateOf<String?>(null) }
     var dragTo by remember { mutableStateOf<Point?>(null) }
@@ -91,6 +102,19 @@ fun PcbEditorScreen(
             PcbScene.build(b, DesignUseCases.placements(previewDesign), style, state.name, state.violations.map { it.at }, selected)
         }.orEmpty()
     }
+    // Layers the user may draw on; a single-sided board only has its bottom layer.
+    val usableLayers = if (design.copperLayers == 1) listOf(design.boardLayers - 1) else (0 until design.boardLayers).toList()
+    val layer = if (activeLayer in usableLayers) activeLayer else usableLayers.first()
+    val topName = stringResource(R.string.top); val bottomName = stringResource(R.string.bottom)
+    fun layerName(l: Int) = when (l) { 0 -> topName; design.boardLayers - 1 -> bottomName; else -> "In$l" }
+    val noNet = stringResource(R.string.err_no_net); val shortMsg = stringResource(R.string.err_short)
+    val wrongLayer = stringResource(R.string.err_wrong_layer); val singleSided = stringResource(R.string.err_single_sided)
+    val tooShort = stringResource(R.string.err_too_short); val clearanceWarn = stringResource(R.string.warn_clearance)
+    fun describe(code: String?, warning: String?): String? = when (code) {
+        RoutingUseCases.NO_NET -> noNet; RoutingUseCases.SHORT -> shortMsg; RoutingUseCases.WRONG_LAYER -> wrongLayer
+        RoutingUseCases.SINGLE_SIDED -> singleSided; RoutingUseCases.TOO_SHORT -> tooShort
+        else -> if (warning == "clearance") clearanceWarn else null
+    }
     val area = Bounds(-3.0, -3.0, design.boardWidth + 4, design.boardHeight + 4)
     LaunchedEffect(canvas.size) {
         if (!fitted && canvas.size.width > 0f) { fitted = true; canvas.fit(area) }
@@ -102,9 +126,11 @@ fun PcbEditorScreen(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
-            Button(onAutoroute, enabled = !state.busy) {
+            Button({ onAutoroute(keepManual) }, enabled = !state.busy) {
                 Icon(AppIcons.Route, null, Modifier.size(18.dp)); Text(stringResource(R.string.autoroute), Modifier.padding(start = 6.dp))
             }
+            FilterChip(keepManual, { keepManual = !keepManual }, { Text(stringResource(R.string.keep_manual)) })
+            FilledTonalIconButton({ showSetup = true }) { Icon(AppIcons.Settings, stringResource(R.string.board_setup)) }
             Design.LAYER_CHOICES.forEach { n ->
                 FilterChip(design.copperLayers == n, { onEdit { DesignUseCases.withLayers(it, n) } },
                     { Text(if (n == 1) stringResource(R.string.layers_1) else stringResource(R.string.layers_n, n)) })
@@ -116,23 +142,88 @@ fun PcbEditorScreen(
             FilterChip(showSilk, { showSilk = !showSilk }, { Text(stringResource(R.string.silk)) })
             FilterChip(showRatsnest, { showRatsnest = !showRatsnest }, { Text(stringResource(R.string.ratsnest)) })
         }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            PcbTool.entries.forEach { t ->
+                FilterChip(tool == t, { tool = t; notice = null; traceFrom = null; traceTo = null }, { Text(stringResource(t.label)) })
+            }
+            if (tool == PcbTool.TRACE || tool == PcbTool.VIA) usableLayers.forEach { l ->
+                FilterChip(layer == l, { activeLayer = l }, { Text(layerName(l)) })
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             EditorCanvas(
                 canvas, Modifier.fillMaxSize().background(surround),
                 onTap = { raw ->
-                    selected = nearestRef(design, raw)
+                    when (tool) {
+                        PcbTool.MOVE -> selected = nearestRef(design, raw)
+                        PcbTool.VIA -> {
+                            val r = RoutingUseCases.addVia(design, raw, layer)
+                            notice = describe(r.error, r.warning)
+                            if (r.ok) onEdit { r.design }
+                        }
+                        PcbTool.ERASE -> onEdit { RoutingUseCases.deleteAt(it, raw) }
+                        PcbTool.TRACE -> Unit
+                    }
                 },
                 onDragStart = { raw ->
-                    val ref = nearestRef(design, raw)
-                    if (ref != null) { selected = ref; dragRef = ref; dragTo = design.layout.getValue(ref).at; true } else false
+                    when (tool) {
+                        PcbTool.MOVE -> {
+                            val ref = nearestRef(design, raw)
+                            if (ref != null) { selected = ref; dragRef = ref; dragTo = design.layout.getValue(ref).at; true } else false
+                        }
+                        PcbTool.TRACE -> { traceFrom = raw; traceTo = raw; notice = null; true }
+                        else -> false
+                    }
                 },
-                onDrag = { raw -> if (dragRef != null) dragTo = snap(raw, GridSize.G0635) },
+                onDrag = { raw ->
+                    when (tool) {
+                        PcbTool.MOVE -> if (dragRef != null) dragTo = snap(raw, GridSize.G0635)
+                        PcbTool.TRACE -> traceTo = raw
+                        else -> Unit
+                    }
+                },
                 onDragEnd = { _ ->
-                    val ref = dragRef; val to = dragTo
-                    if (ref != null && to != null) onEdit { DesignUseCases.moveFootprint(it, ref, to) }
-                    dragRef = null; dragTo = null
+                    when (tool) {
+                        PcbTool.MOVE -> {
+                            val ref = dragRef; val to = dragTo
+                            if (ref != null && to != null) onEdit { DesignUseCases.moveFootprint(it, ref, to) }
+                            dragRef = null; dragTo = null
+                        }
+                        PcbTool.TRACE -> {
+                            val a = traceFrom; val b = traceTo
+                            if (a != null && b != null) {
+                                val r = RoutingUseCases.addTrace(design, a, b, layer)
+                                notice = describe(r.error, r.warning)
+                                if (r.ok) onEdit { r.design }
+                            }
+                            traceFrom = null; traceTo = null
+                        }
+                        else -> Unit
+                    }
                 },
-            ) { ppm -> drawShapes(scene, Palette.DARK, ppm) }
+            ) { ppm ->
+                drawShapes(scene, Palette.DARK, ppm)
+                // Live preview of the trace being drawn, snapped to the pad or trace it would join.
+                val a = traceFrom; val b = traceTo
+                if (tool == PcbTool.TRACE && a != null && b != null && board != null) {
+                    val pa = RoutingUseCases.anchorAt(board, a, layer).at
+                    val pb = RoutingUseCases.anchorAt(board, b, layer).at
+                    val width = board.rules.traceWidth
+                    drawShapes(RoutingUseCases.route(pa, pb).zipWithNext().map { (p, q) ->
+                        LineShape(p, q, width, argb(0xFFB300, 230))
+                    }, Palette.DARK, ppm)
+                }
+            }
+            notice?.let {
+                Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.errorContainer, tonalElevation = 3.dp) {
+                    Text(it, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            }
 
             Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilledTonalIconButton({ canvas.fit(area) }) { Icon(AppIcons.Fit, stringResource(R.string.fit)) }
@@ -144,12 +235,7 @@ fun PcbEditorScreen(
                     tonalElevation = 6.dp, shadowElevation = 4.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
                         Text(ref, Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleSmall)
-                        IconButton({
-                            onEdit { d ->
-                                val e = d.layout[ref] ?: return@onEdit d
-                                d.copy(layout = d.layout + (ref to e.copy(rotation = (e.rotation + 1) % 4)), traces = emptyList(), vias = emptyList())
-                            }
-                        }) { Icon(AppIcons.Rotate, stringResource(R.string.rotate)) }
+                        IconButton({ onEdit { DesignUseCases.rotateFootprint(it, ref) } }) { Icon(AppIcons.Rotate, stringResource(R.string.rotate)) }
                     }
                 }
             }
@@ -178,6 +264,12 @@ fun PcbEditorScreen(
             }
         }
     }
+    if (showSetup) BoardSetupDialog(design, onEdit, usableLayers, ::layerName) { showSetup = false }
+}
+
+/** Tools of the PCB tab. */
+private enum class PcbTool(val label: Int) {
+    MOVE(R.string.tool_move), TRACE(R.string.tool_trace), VIA(R.string.tool_via), ERASE(R.string.tool_erase),
 }
 
 /** Footprint whose centre is nearest to [p] (within 9 mm), or null. */

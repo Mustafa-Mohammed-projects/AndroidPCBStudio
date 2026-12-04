@@ -24,15 +24,18 @@
 ./app/src/main/java/com/pcbstudio/presentation/icons/AppIcons.kt
 ./app/src/main/java/com/pcbstudio/presentation/theme/Theme.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/library/LibraryPanel.kt
+./app/src/main/java/com/pcbstudio/presentation/ui/pcb/BoardSetupDialog.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/pcb/PcbEditorScreen.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/project/EditorScreen.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/project/EditorViewModel.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/project/ProjectListScreen.kt
+./app/src/main/java/com/pcbstudio/presentation/ui/schematic/ErcDialog.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/schematic/SchematicEditorScreen.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/settings/SettingsSheet.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/simulator/SimulatorScreen.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/viewer3d/BoardGlView.kt
 ./app/src/main/java/com/pcbstudio/presentation/ui/viewer3d/Viewer3DScreen.kt
+./app/src/main/java/com/pcbstudio/utils/ImageExport.kt
 ./app/src/main/java/com/pcbstudio/utils/SafIo.kt
 ./app/src/main/res/drawable/ic_launcher.xml
 ./app/src/main/res/values-ar/strings.xml
@@ -46,8 +49,10 @@
 ./core/src/main/kotlin/com/pcbstudio/domain/model/Geometry.kt
 ./core/src/main/kotlin/com/pcbstudio/domain/model/Project.kt
 ./core/src/main/kotlin/com/pcbstudio/domain/usecase/DesignUseCases.kt
+./core/src/main/kotlin/com/pcbstudio/domain/usecase/RoutingUseCases.kt
 ./core/src/main/kotlin/com/pcbstudio/engine/autorouter/Autorouter.kt
 ./core/src/main/kotlin/com/pcbstudio/engine/drc/DRC.kt
+./core/src/main/kotlin/com/pcbstudio/engine/drc/Erc.kt
 ./core/src/main/kotlin/com/pcbstudio/engine/drc/Ratsnest.kt
 ./core/src/main/kotlin/com/pcbstudio/engine/gerber/GerberExporter.kt
 ./core/src/main/kotlin/com/pcbstudio/engine/library/ComponentLibrary.kt
@@ -67,6 +72,7 @@
 ./core/src/main/kotlin/com/pcbstudio/engine/schematic/History.kt
 ./core/src/main/kotlin/com/pcbstudio/engine/schematic/Schematic.kt
 ./core/src/main/kotlin/com/pcbstudio/engine/spice/LogicSimulator.kt
+./core/src/main/kotlin/com/pcbstudio/engine/spice/SpiceNetlist.kt
 ./core/src/main/kotlin/com/pcbstudio/engine/spice/SpiceSimulator.kt
 ./core/src/main/kotlin/com/pcbstudio/utils/Json.kt
 ./core/src/main/kotlin/com/pcbstudio/utils/ProjectCodec.kt
@@ -75,6 +81,8 @@
 ./core/src/test/kotlin/com/pcbstudio/engine/FeatureTests.kt
 ./core/src/test/kotlin/com/pcbstudio/engine/ImportTest.kt
 ./core/src/test/kotlin/com/pcbstudio/engine/RenderTests.kt
+./core/src/test/kotlin/com/pcbstudio/engine/Round4Test.kt
+./docs/ADVANCED.md
 ./docs/COMPONENT_FORMAT.md
 ./docs/FONTS.md
 ./docs/MILESTONES.md
@@ -85,6 +93,7 @@
 ./docs/screenshots/pcb_blue.png
 ./docs/screenshots/pcb_green.png
 ./docs/screenshots/pcb_layout.png
+./docs/screenshots/pcb_pour_layout.png
 ./docs/screenshots/pcb_ratsnest.png
 ./docs/screenshots/pcb_red.png
 ./docs/screenshots/schematic.png
@@ -104,9 +113,12 @@
 ./samples/components/crystal-16mhz-hc-49s.glb
 ./samples/components/electrolytic-capacitor-100uf-radial-d6.3.glb
 ./samples/components/hc-sr04.pcbcomp
+./samples/components/i2c-sensor-board.pcbcomp
 ./samples/components/irf540n-to-220.glb
 ./samples/components/led-red-5mm-led-5mm.glb
+./samples/components/lm393.pcbcomp
 ./samples/components/mcp6002.pcbcomp
 ./samples/components/ne555-dip-8.glb
 ./samples/components/resistor-10k-0805.glb
 ./settings.gradle.kts
+./tools/make_component.py

@@ -72,6 +72,29 @@ data class DesignRules(
     val edgeClearance: Double = 0.3,
 )
 
+/** Per-net overrides of the board-wide rules. Null fields fall back to [DesignRules]. */
+data class NetRule(val width: Double? = null, val clearance: Double? = null) {
+    val isDefault: Boolean get() = width == null && clearance == null
+}
+
+/**
+ * A copper pour (ground plane style fill) on [layer] connected to [net]. It fills the board outline minus the edge
+ * clearance, keeps its distance from copper of other nets and touches copper of its own net (no thermal relief).
+ * Islands cut off by routing are not removed; the fill is not a substitute for a connectivity check.
+ */
+data class Pour(val layer: Layer, val net: String, val clearance: Double? = null)
+
+/** Fabrication stack-up the user can edit: finished board thickness in mm and copper weight in oz/ft². */
+data class Stackup(val thickness: Double = 1.6, val copperOz: Double = 1.0) {
+    /** Copper thickness in mm (1 oz is about 35 µm). */
+    val copperMm: Double get() = copperOz * 0.035
+
+    companion object {
+        val THICKNESSES = listOf(0.8, 1.0, 1.2, 1.6, 2.0)
+        val COPPER_WEIGHTS = listOf(0.5, 1.0, 2.0)
+    }
+}
+
 /** A rectangular board with its copper. Immutable: edits produce copies, which makes undo trivial. */
 data class Board(
     val width: Double,
@@ -83,7 +106,22 @@ data class Board(
     val rules: DesignRules = DesignRules(),
     /** Only the bottom layer is routable and no vias are used. */
     val singleSided: Boolean = false,
+    val netRules: Map<String, NetRule> = emptyMap(),
+    val pours: List<Pour> = emptyList(),
+    val stackup: Stackup = Stackup(),
 ) {
+    /** Trace width for [net]. */
+    fun widthOf(net: String?): Double = net?.let { netRules[it]?.width } ?: rules.traceWidth
+
+    /** Clearance that applies around copper of [net]. */
+    fun clearanceOf(net: String?): Double = net?.let { netRules[it]?.clearance } ?: rules.clearance
+
+    /** Clearance between copper of nets [a] and [b]: the stricter of the two. */
+    fun clearanceBetween(a: String?, b: String?): Double = maxOf(rules.clearance, clearanceOf(a), clearanceOf(b))
+
+    /** Pour clearance for [p]. */
+    fun clearanceOf(p: Pour): Double = p.clearance ?: clearanceOf(p.net)
+
     init {
         require(width > 0 && height > 0) { "Board size must be positive" }
         require(copperLayers in 2..34) { "Copper layers must be 2..34 (top, bottom, 32 inner)" }

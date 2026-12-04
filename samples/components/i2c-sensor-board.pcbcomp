@@ -1,0 +1,91 @@
+{
+ "format": "pcbstudio-component",
+ "version": 1,
+ "components": [
+  {
+   "name": "I2C Sensor Board",
+   "category": "Sensors (mine)",
+   "refPrefix": "U",
+   "footprint": {
+    "name": "SIP-5",
+    "pads": [
+     {
+      "number": "1",
+      "x": -5.08,
+      "y": 0,
+      "size": 1.7,
+      "drill": 1.0,
+      "shape": "rect"
+     },
+     {
+      "number": "2",
+      "x": -2.54,
+      "y": 0,
+      "size": 1.7,
+      "drill": 1.0
+     },
+     {
+      "number": "3",
+      "x": 0.0,
+      "y": 0,
+      "size": 1.7,
+      "drill": 1.0
+     },
+     {
+      "number": "4",
+      "x": 2.54,
+      "y": 0,
+      "size": 1.7,
+      "drill": 1.0
+     },
+     {
+      "number": "5",
+      "x": 5.08,
+      "y": 0,
+      "size": 1.7,
+      "drill": 1.0
+     }
+    ],
+    "body": {
+     "w": 14.0,
+     "d": 10.0,
+     "h": 3.0
+    }
+   },
+   "symbol": {
+    "kind": "box",
+    "pins": [
+     {
+      "number": "1",
+      "name": "VCC",
+      "side": "left"
+     },
+     {
+      "number": "2",
+      "name": "GND",
+      "side": "left"
+     },
+     {
+      "number": "3",
+      "name": "SDA",
+      "side": "left"
+     },
+     {
+      "number": "4",
+      "name": "SCL",
+      "side": "right"
+     },
+     {
+      "number": "5",
+      "name": "INT",
+      "side": "right"
+     }
+    ]
+   },
+   "model3d": {
+    "color": "#1E6BB8",
+    "shape": "box"
+   }
+  }
+ ]
+}

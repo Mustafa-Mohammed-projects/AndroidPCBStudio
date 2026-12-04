@@ -63,7 +63,7 @@ object MeshFactory {
     fun component(c: Component): List<Mesh> = ComponentModels.build(c)
 
     /** Substrate plus top and bottom copper. Inner layers are hidden inside the substrate. */
-    fun board(board: Board, thickness: Double = 1.6, maskRgb: Int = 0x0B6B3A, traceRgb: Int = 0xC9A227, padRgb: Int = 0xD4AF37): List<Mesh> {
+    fun board(board: Board, thickness: Double = board.stackup.thickness, maskRgb: Int = 0x0B6B3A, traceRgb: Int = 0xC9A227, padRgb: Int = 0xD4AF37): List<Mesh> {
         val out = mutableListOf(box(0.0, -thickness, 0.0, board.width, thickness, board.height, maskRgb))
         fun surface(layer: Int) = if (layer == 0) 0.0 else -thickness - 0.035
         board.traces.filter { it.layer == 0 || it.layer == board.copperLayers - 1 }.forEach {

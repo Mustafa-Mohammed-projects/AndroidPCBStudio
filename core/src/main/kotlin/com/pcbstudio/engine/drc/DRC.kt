@@ -36,20 +36,28 @@ internal fun Board.copper(): List<Copper> {
         }
 }
 
-/** Shorts and copper-to-copper clearance. */
+/** Joins every item of a poured net that has copper on the pour layer, because the pour connects them. */
+internal fun Board.unitePours(items: List<Copper>, union: (Int, Int) -> Unit) {
+    for (pour in pours) {
+        items.indices.filter { items[it].net == pour.net && pour.layer in items[it].layers }.zipWithNext().forEach { (a, b) -> union(a, b) }
+    }
+}
+
+/** Shorts and copper-to-copper clearance. Net classes can raise the clearance of a net. */
 val clearanceRule = DrcRule { board ->
     val items = board.copper().sortedBy { minOf(it.shape.a.x, it.shape.b.x) - it.radius }
     val out = mutableListOf<Violation>()
+    val maxClearance = maxOf(board.rules.clearance, board.netRules.values.maxOfOrNull { it.clearance ?: 0.0 } ?: 0.0)
     for (i in items.indices) {
         val a = items[i]
-        val reach = maxOf(a.shape.a.x, a.shape.b.x) + a.radius + board.rules.clearance
+        val reach = maxOf(a.shape.a.x, a.shape.b.x) + a.radius + maxClearance
         for (j in i + 1 until items.size) {
             val b = items[j]
             // Sweep and prune: later items start even further right.
             if (minOf(b.shape.a.x, b.shape.b.x) - b.radius > reach) break
             if ((a.net != null && a.net == b.net) || !a.sharesLayer(b)) continue
             val gap = a.gap(b)
-            if (gap < board.rules.clearance - 1e-6) {
+            if (gap < board.clearanceBetween(a.net, b.net) - 1e-6) {
                 val type = if (gap <= 0) ViolationType.SHORT else ViolationType.CLEARANCE
                 out += Violation(type, "${a.label} / ${b.label}: gap %.3f mm".format(java.util.Locale.US, gap), a.shape.a)
             }
@@ -101,6 +109,7 @@ val connectivityRule = DrcRule { board ->
             }
         }
     }
+    board.unitePours(items) { a, b -> parent[find(a)] = find(b) }
     // Pads come first in copper(), so pad index equals copper index.
     board.pads.indices.filter { board.pads[it].net != null }.groupBy { board.pads[it].net!! }
         .filter { (_, ids) -> ids.map { find(it) }.distinct().size > 1 }
