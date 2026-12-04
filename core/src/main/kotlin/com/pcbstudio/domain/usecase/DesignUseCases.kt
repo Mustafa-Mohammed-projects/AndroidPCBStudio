@@ -68,13 +68,35 @@ object DesignUseCases {
     /** Builds the board with pads, nets and saved routing. */
     fun board(design: Design): Board {
         val nets = withPowerLabels(design).nets(pinPositions(design))
-        return Board(design.boardWidth, design.boardHeight, pads = BoardBuilder.pads(placements(design), nets),
-            traces = design.traces, vias = design.vias)
+        val layers = design.boardLayers
+        return Board(design.boardWidth, design.boardHeight, copperLayers = layers, singleSided = design.copperLayers == 1,
+            pads = BoardBuilder.pads(placements(design), nets, layers), traces = design.traces, vias = design.vias)
     }
 
     /** Discards old routing and routes from scratch. */
     fun autoroute(design: Design, isCancelled: () -> Boolean = { false }): RouteResult =
         Autorouter().route(board(design.copy(traces = emptyList(), vias = emptyList())), isCancelled)
+
+    /**
+     * Renames part [partId] and moves its board placement to the new reference. Returns null when [ref] is
+     * invalid or taken (see [Schematic.refError]). Routing is kept: pads are identified by position, not name,
+     * but net names inside traces refer to pins, so routing is cleared.
+     */
+    fun renamePart(design: Design, partId: Long, ref: String): Design? {
+        val part = design.schematic.parts.firstOrNull { it.id == partId } ?: return null
+        val clean = ref.trim()
+        if (design.schematic.refError(partId, clean) != null) return null
+        if (clean == part.ref) return design
+        val parts = design.schematic.parts.map { if (it.id == partId) it.copy(ref = clean) else it }
+        val layout = LinkedHashMap<String, LayoutEntry>()
+        design.layout.forEach { (k, v) -> layout[if (k == part.ref) clean else k] = v }
+        return design.copy(schematic = design.schematic.copy(parts = parts), layout = layout, traces = emptyList(), vias = emptyList())
+    }
+
+    /** Sets the number of copper layers (1, 2 or 4). Routing is cleared because it no longer fits. */
+    fun withLayers(design: Design, layers: Int): Design =
+        if (layers !in Design.LAYER_CHOICES || layers == design.copperLayers) design
+        else design.copy(copperLayers = layers, traces = emptyList(), vias = emptyList())
 
     /** Moves a footprint. Routing is cleared because it no longer matches the pads. */
     fun moveFootprint(design: Design, ref: String, to: Point): Design {
@@ -114,8 +136,8 @@ object DesignUseCases {
                     } else {
                         val elbow = if (horizontal) Point(newEnd.x, fixed.y) else Point(fixed.x, newEnd.y)
                         val first = Segment(fixed, elbow); val second = Segment(elbow, newEnd)
-                        wires += if (ma) Wire(w.id, second, w.group) else Wire(w.id, first, w.group)
-                        wires += if (ma) Wire(nextId++, first, w.group) else Wire(nextId++, second, w.group)
+                        wires += if (ma) w.copy(segment = second) else w.copy(segment = first)
+                        wires += if (ma) w.copy(id = nextId++, segment = first) else w.copy(id = nextId++, segment = second)
                     }
                 }
             }

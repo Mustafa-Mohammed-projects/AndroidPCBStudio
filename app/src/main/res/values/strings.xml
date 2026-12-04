@@ -70,4 +70,27 @@
     <string name="cat_relay">Relays</string><string name="cat_transformer">Transformers</string><string name="cat_sensor">Sensors</string>
     <string name="cat_display">Displays</string><string name="cat_switch">Switches</string><string name="cat_misc">Misc</string>
     <string name="cat_power">Power &amp; ground</string><string name="cat_source">Sources</string><string name="cat_opto">Optocouplers</string><string name="cat_motor">Motors</string>
+
+    <string name="my_components">My components</string>
+    <string name="my_components_hint">Import a component file (.pcbcomp or .json) with its symbol, footprint and 3D model. It appears in the library, in an existing or a new category.</string>
+    <string name="import_component">Import component file</string>
+    <string name="import_ok">Imported: %1$s</string>
+    <string name="import_failed">Import failed: %1$s</string>
+    <string name="remove_component_confirm">Remove this component from the library? Copies already placed in projects will stop drawing.</string>
+    <string name="wire_color">Wire colour</string>
+    <string name="wire_width">Wire width</string>
+    <string name="wire_auto">Auto</string>
+    <string name="edit_part">Name and note</string>
+    <string name="part_name">Designator (e.g. U1, MCU1)</string>
+    <string name="part_note">Note</string>
+    <string name="err_duplicate">Already used by another part</string>
+    <string name="err_spaces">No spaces allowed</string>
+    <string name="err_reserved">Cannot start with #</string>
+    <string name="err_too_long">Too long (12 characters max)</string>
+    <string name="err_empty">Required</string>
+    <string name="layers">Layers</string>
+    <string name="layers_n">%1$d layers</string>
+    <string name="layers_1">1 layer</string>
+    <string name="layers_changed">Changing the layer count clears the routing.</string>
+    <string name="custom_category">My categories</string>
 </resources>

@@ -1,0 +1,55 @@
+{
+ "format": "pcbstudio-component",
+ "components": [
+  {
+   "name": "MCP6002 Op-Amp",
+   "value": "MCP6002",
+   "category": "IC",
+   "footprint": "SOIC-8",
+   "symbol": {
+    "pins": [
+     {
+      "number": "1",
+      "name": "OUTA",
+      "side": "right"
+     },
+     {
+      "number": "2",
+      "name": "-INA",
+      "side": "left"
+     },
+     {
+      "number": "3",
+      "name": "+INA",
+      "side": "left"
+     },
+     {
+      "number": "4",
+      "name": "VSS",
+      "side": "bottom"
+     },
+     {
+      "number": "5",
+      "name": "+INB",
+      "side": "left"
+     },
+     {
+      "number": "6",
+      "name": "-INB",
+      "side": "left"
+     },
+     {
+      "number": "7",
+      "name": "OUTB",
+      "side": "right"
+     },
+     {
+      "number": "8",
+      "name": "VDD",
+      "side": "top"
+     }
+    ]
+   }
+  }
+ ]
+}

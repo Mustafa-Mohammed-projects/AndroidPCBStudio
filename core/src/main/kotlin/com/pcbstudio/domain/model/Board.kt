@@ -81,6 +81,8 @@ data class Board(
     val traces: List<Trace> = emptyList(),
     val vias: List<Via> = emptyList(),
     val rules: DesignRules = DesignRules(),
+    /** Only the bottom layer is routable and no vias are used. */
+    val singleSided: Boolean = false,
 ) {
     init {
         require(width > 0 && height > 0) { "Board size must be positive" }

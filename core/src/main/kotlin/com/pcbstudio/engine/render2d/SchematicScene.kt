@@ -30,9 +30,12 @@ object SchematicScene {
         val selectedGroup = schematic.wires.firstOrNull { it.id == selected }?.group
         for (w in schematic.wires) {
             val sel = selectedGroup != null && w.group == selectedGroup
-            out += LineShape(w.segment.a, w.segment.b, 0.3, if (sel) Role.ACCENT else Role.WIRE)
+            out += LineShape(w.segment.a, w.segment.b, w.width ?: 0.3, if (sel) Role.ACCENT else (w.color ?: Role.WIRE))
         }
-        schematic.junctions().forEach { out += CircleShape(it, 0.6, Role.WIRE, null, 0.0) }
+        for (j in schematic.junctions()) {
+            val w = schematic.wires.firstOrNull { it.segment.distanceTo(j) < 1e-6 }
+            out += CircleShape(j, maxOf(0.6, (w?.width ?: 0.3) * 1.8), w?.color ?: Role.WIRE, null, 0.0)
+        }
 
         val pinPoints = ArrayList<Point>()
         for (part in schematic.parts) {
@@ -44,6 +47,9 @@ object SchematicScene {
             val b = partBounds(part, comp)
             if (sel) out += PolyShape(roundedRect(b.minX - 0.8, b.minY - 0.8, b.width + 1.6, b.height + 1.6, 1.0), true,
                 argb(0xFFB300, 28), Role.ACCENT, 0.2)
+            if (!part.ref.startsWith("#") && part.note.isNotEmpty()) {
+                out += TextShape(part.note, Point(b.center.x, b.maxY + (if (comp.value.isNotEmpty()) 4.6 else 2.0)), 1.4, Role.PIN_TEXT, TextAnchor.CENTER)
+            }
             if (!part.ref.startsWith("#")) {
                 if (b.width < 12 && b.height > 2 * b.width) {
                     // Thin vertical parts: put the texts beside the part so they do not sit on the wires.

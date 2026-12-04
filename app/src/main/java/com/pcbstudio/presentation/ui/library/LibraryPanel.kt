@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pcbstudio.R
+import com.pcbstudio.data.library.LibraryRevision
 import com.pcbstudio.domain.graphics.Palette
 import com.pcbstudio.domain.model.Category
 import com.pcbstudio.domain.model.Component
@@ -75,8 +76,18 @@ fun SymbolPreview(component: Component, palette: Palette, modifier: Modifier = M
 @Composable
 fun LibraryPanel(palette: Palette, onPick: (Component) -> Unit, modifier: Modifier = Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf<Category?>(null) }
-    val results = remember(query, category) { ComponentLibrary.search(query, category) }
+    // Either a built-in category name or "custom:<name>" for categories created by imported parts.
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    val revision = LibraryRevision.value
+    val customs = remember(revision) { ComponentLibrary.customCategories() }
+    val results = remember(query, category, revision) {
+        val key = category
+        when {
+            key == null -> ComponentLibrary.search(query)
+            key.startsWith("custom:") -> ComponentLibrary.search(query, customCategory = key.removePrefix("custom:"))
+            else -> ComponentLibrary.search(query, Category.valueOf(key))
+        }
+    }
     Column(modifier) {
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -87,7 +98,11 @@ fun LibraryPanel(palette: Palette, onPick: (Component) -> Unit, modifier: Modifi
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item { FilterChip(category == null, { category = null }, { Text(stringResource(R.string.all)) }) }
             items(Category.entries) { c ->
-                FilterChip(category == c, { category = if (category == c) null else c }, { Text(categoryLabel(c)) })
+                FilterChip(category == c.name, { category = if (category == c.name) null else c.name }, { Text(categoryLabel(c)) })
+            }
+            items(customs) { name ->
+                val key = "custom:$name"
+                FilterChip(category == key, { category = if (category == key) null else key }, { Text(name) })
             }
         }
         Text(stringResource(R.string.components_count, results.size), style = MaterialTheme.typography.labelMedium,
@@ -101,7 +116,7 @@ fun LibraryPanel(palette: Palette, onPick: (Component) -> Unit, modifier: Modifi
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(c.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(categoryLabel(c.category) + if (c.pinNamesProvided) "" else " · " + stringResource(R.string.check_pinout),
+                        Text((c.customCategory ?: categoryLabel(c.category)) + if (c.pinNamesProvided) "" else " · " + stringResource(R.string.check_pinout),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

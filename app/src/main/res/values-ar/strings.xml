@@ -69,4 +69,27 @@
     <string name="cat_relay">ريليهات</string><string name="cat_transformer">محولات</string><string name="cat_sensor">حساسات</string>
     <string name="cat_display">شاشات</string><string name="cat_switch">مفاتيح</string><string name="cat_misc">متفرقات</string>
     <string name="cat_power">طاقة وأرضي</string><string name="cat_source">مصادر</string><string name="cat_opto">عازلات ضوئية</string><string name="cat_motor">محركات</string>
+
+    <string name="my_components">عناصري</string>
+    <string name="my_components_hint">استورد ملف عنصر (.pcbcomp أو .json) يحوي الرمز والبصمة والمجسم ثلاثي الأبعاد. يظهر في المكتبة ضمن فئة موجودة أو جديدة.</string>
+    <string name="import_component">استيراد ملف عنصر</string>
+    <string name="import_ok">تم الاستيراد: %1$s</string>
+    <string name="import_failed">فشل الاستيراد: %1$s</string>
+    <string name="remove_component_confirm">حذف هذا العنصر من المكتبة؟ النسخ الموضوعة في المشاريع ستتوقف عن الظهور.</string>
+    <string name="wire_color">لون السلك</string>
+    <string name="wire_width">سمك السلك</string>
+    <string name="wire_auto">تلقائي</string>
+    <string name="edit_part">الاسم والملاحظة</string>
+    <string name="part_name">الرمز (مثل U1 أو MCU1)</string>
+    <string name="part_note">ملاحظة</string>
+    <string name="err_duplicate">مستخدم في عنصر آخر</string>
+    <string name="err_spaces">لا مسافات</string>
+    <string name="err_reserved">لا يبدأ بـ #</string>
+    <string name="err_too_long">طويل جداً (12 حرفاً كحد أقصى)</string>
+    <string name="err_empty">مطلوب</string>
+    <string name="layers">الطبقات</string>
+    <string name="layers_n">%1$d طبقات</string>
+    <string name="layers_1">طبقة واحدة</string>
+    <string name="layers_changed">تغيير عدد الطبقات يمسح التوجيه.</string>
+    <string name="custom_category">فئاتي</string>
 </resources>

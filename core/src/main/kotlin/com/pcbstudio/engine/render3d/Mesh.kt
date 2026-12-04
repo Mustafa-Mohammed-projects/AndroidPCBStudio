@@ -59,20 +59,8 @@ object MeshFactory {
         return Mesh(b.out.toFloatArray(), rgb)
     }
 
-    /** Body plus metal terminals for a library component, centred on the origin. */
-    fun component(c: Component): List<Mesh> {
-        val f = c.footprint
-        val body = when (c.model3d.shape) {
-            BodyShape.BOX -> box(-f.bodyWidth / 2, 0.1, -f.bodyDepth / 2, f.bodyWidth, f.bodyHeight, f.bodyDepth, c.model3d.rgb)
-            BodyShape.CYLINDER -> cylinder(0.0, 0.1, 0.0, f.bodyWidth / 2, f.bodyHeight, c.model3d.rgb)
-        }
-        val metal = f.pads.map { p ->
-            val s = p.diameter * 0.6
-            val bottom = if (p.drill > 0) -2.5 else 0.0
-            box(p.offset.x - s / 2, bottom, p.offset.y - s / 2, s, 0.25 - bottom, s, 0xC0C0C8)
-        }
-        return listOf(body) + metal
-    }
+    /** Detailed model of a library component (or its imported meshes), centred on the origin. */
+    fun component(c: Component): List<Mesh> = ComponentModels.build(c)
 
     /** Substrate plus top and bottom copper. Inner layers are hidden inside the substrate. */
     fun board(board: Board, thickness: Double = 1.6, maskRgb: Int = 0x0B6B3A, traceRgb: Int = 0xC9A227, padRgb: Int = 0xD4AF37): List<Mesh> {
@@ -85,6 +73,11 @@ object MeshFactory {
             for (l in listOf(0, board.copperLayers - 1)) if (p.isOn(l)) {
                 out += cylinder(p.center.x, surface(l), p.center.y, p.diameter / 2, 0.04, padRgb, 16)
             }
+            if (p.isThroughHole) out += cylinder(p.center.x, 0.04, p.center.y, p.drill / 2, 0.02, 0x101012, 14)
+        }
+        board.vias.forEach { v ->
+            out += cylinder(v.center.x, 0.0, v.center.y, v.diameter / 2, 0.04, padRgb, 14)
+            out += cylinder(v.center.x, 0.04, v.center.y, v.drill / 2, 0.02, 0x101012, 10)
         }
         return out
     }

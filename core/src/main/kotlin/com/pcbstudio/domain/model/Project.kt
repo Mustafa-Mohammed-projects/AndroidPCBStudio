@@ -13,7 +13,14 @@ data class Design(
     val vias: List<Via> = emptyList(),
     val boardWidth: Double = 100.0,
     val boardHeight: Double = 80.0,
-)
+    /** Copper layers the user chose: 1 (single sided), 2 or 4. */
+    val copperLayers: Int = 2,
+) {
+    /** Layers of the [Board]: a single-sided board is a two-layer board that only routes on the bottom. */
+    val boardLayers: Int get() = maxOf(2, copperLayers)
+
+    companion object { val LAYER_CHOICES = listOf(1, 2, 4) }
+}
 
 /** Project list entry. */
 data class ProjectInfo(val id: Long, val name: String, val updatedAt: Long)

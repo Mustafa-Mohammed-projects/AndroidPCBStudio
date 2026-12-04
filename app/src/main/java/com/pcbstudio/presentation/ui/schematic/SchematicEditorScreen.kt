@@ -1,6 +1,7 @@
 package com.pcbstudio.presentation.ui.schematic
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pcbstudio.R
+import kotlin.math.abs
 import com.pcbstudio.data.settings.AppSettings
 import com.pcbstudio.domain.graphics.Bounds
 import com.pcbstudio.domain.graphics.LineShape
@@ -87,11 +89,15 @@ fun SchematicEditorScreen(
     canvas: CanvasState,
     onEditSchematic: ((Schematic) -> Schematic) -> Unit,
     onMovePart: (Long, Point) -> Unit,
+    onEditDesign: ((Design) -> Design) -> Unit,
 ) {
     val schematic = design.schematic
     var tool by rememberSaveable { mutableStateOf(Tool.SELECT) }
     var grid by rememberSaveable { mutableStateOf(GridSize.G254) }
     var verticalFirst by rememberSaveable { mutableStateOf(false) }
+    var wireColor by rememberSaveable { mutableStateOf<Int?>(null) }
+    var wireWidth by rememberSaveable { mutableStateOf(0.3) }
+    var editingPart by remember { mutableStateOf<Long?>(null) }
     var picked by remember { mutableStateOf<Component?>(null) }
     var selected by remember { mutableStateOf<Long?>(null) }
     var wireStart by remember { mutableStateOf<Point?>(null) }
@@ -145,7 +151,7 @@ fun SchematicEditorScreen(
                                     val p = DesignUseCases.snapToPinOrGrid(design, raw, grid)
                                     val s = wireStart
                                     if (s == null) wireStart = p else {
-                                        onEditSchematic { it.addRoute(s, p, verticalFirst) }
+                                        onEditSchematic { it.addRoute(s, p, verticalFirst, wireColor, wireWidth) }
                                         wireStart = null
                                     }
                                 }
@@ -193,7 +199,7 @@ fun SchematicEditorScreen(
                                 }
                                 Tool.WIRE -> {
                                     val s = wireStart; val e = wireEnd
-                                    if (s != null && e != null && s != e) onEditSchematic { it.addRoute(s, e, verticalFirst) }
+                                    if (s != null && e != null && s != e) onEditSchematic { it.addRoute(s, e, verticalFirst, wireColor, wireWidth) }
                                     wireStart = null; wireEnd = null
                                 }
                                 else -> { wireStart = null; wireEnd = null }
@@ -221,7 +227,7 @@ fun SchematicEditorScreen(
                         if (s != null && e != null) {
                             if (tool == Tool.WIRE) {
                                 val preview = Schematic().addRoute(s, e, verticalFirst).wires.map {
-                                    LineShape(it.segment.a, it.segment.b, 0.3, Role.ACCENT)
+                                    LineShape(it.segment.a, it.segment.b, wireWidth, wireColor ?: Role.ACCENT)
                                 }
                                 drawShapes(preview, palette, ppm)
                             } else drawShapes(listOf(LineShape(s, e, 0.25, Role.ACCENT)), palette, ppm)
@@ -256,12 +262,20 @@ fun SchematicEditorScreen(
                     if (sel != null) {
                         Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), shape = MaterialTheme.shapes.extraLarge,
                             tonalElevation = 6.dp, shadowElevation = 4.dp) {
-                            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                schematic.parts.firstOrNull { it.id == sel }?.let { part ->
-                                    Text(part.ref, Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleSmall)
-                                    IconButton({ onEditSchematic { it.rotatePart(sel) } }) { Icon(AppIcons.Rotate, stringResource(R.string.rotate)) }
+                            val part = schematic.parts.firstOrNull { it.id == sel }
+                            val wire = schematic.wires.firstOrNull { it.id == sel }
+                            Column(Modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (part != null) {
+                                        Text(part.ref, Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleSmall)
+                                        IconButton({ editingPart = part.id }) { Icon(AppIcons.Edit, stringResource(R.string.edit_part)) }
+                                        IconButton({ onEditSchematic { it.rotatePart(sel) } }) { Icon(AppIcons.Rotate, stringResource(R.string.rotate)) }
+                                    }
+                                    IconButton({ onEditSchematic { it.delete(sel) }; selected = null }) { Icon(AppIcons.Delete, stringResource(R.string.delete)) }
                                 }
-                                IconButton({ onEditSchematic { it.delete(sel) }; selected = null }) { Icon(AppIcons.Delete, stringResource(R.string.delete)) }
+                                if (wire != null) WireStylePicker(wire.color, wire.width ?: 0.3,
+                                    onColor = { c -> wireColor = c; onEditSchematic { it.styleWire(sel, c, wire.width) } },
+                                    onWidth = { w -> wireWidth = w; onEditSchematic { it.styleWire(sel, wire.color, w) } })
                             }
                         }
                     }
@@ -273,6 +287,7 @@ fun SchematicEditorScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         GridSize.entries.forEach { g -> FilterChip(grid == g, { grid = g }, { Text("${g.mm} mm") }) }
                         if (tool == Tool.WIRE) {
+                            WireStylePicker(wireColor, wireWidth, onColor = { wireColor = it }, onWidth = { wireWidth = it }, compact = true)
                             FilterChip(verticalFirst, { verticalFirst = !verticalFirst }, { Text(if (verticalFirst) "↕ → ↔" else "↔ → ↕") },
                                 leadingIcon = { Icon(AppIcons.Route, null, Modifier.size(18.dp)) })
                         }
@@ -329,4 +344,78 @@ fun SchematicEditorScreen(
             dismissButton = { TextButton({ labelAt = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+
+    editingPart?.let { id ->
+        val part = schematic.parts.firstOrNull { it.id == id }
+        if (part == null) { editingPart = null } else { PartEditDialog(
+            schematic, part.id, part.ref, part.note, onDismiss = { editingPart = null },
+            onSave = { ref, note ->
+                editingPart = null
+                onEditDesign { d ->
+                    val renamed = DesignUseCases.renamePart(d, id, ref) ?: d
+                    renamed.copy(schematic = renamed.schematic.setNote(id, note))
+                }
+            },
+        ) }
+    }
+}
+
+private val WIRE_COLORS = listOf(
+    null, 0xFFE53935.toInt(), 0xFFFB8C00.toInt(), 0xFFFDD835.toInt(), 0xFF43A047.toInt(),
+    0xFF1E88E5.toInt(), 0xFF8E24AA.toInt(), 0xFF212121.toInt(), 0xFFF5F5F5.toInt(),
+)
+private val WIRE_WIDTHS = listOf(0.2, 0.3, 0.5, 0.8)
+
+/** Colour swatches and width chips for a wire. A null colour means the theme's wire colour. */
+@Composable
+private fun WireStylePicker(color: Int?, width: Double, onColor: (Int?) -> Unit, onWidth: (Double) -> Unit, compact: Boolean = false) {
+    val content: @Composable () -> Unit = {
+        WIRE_COLORS.forEach { c ->
+            val chosen = c == color
+            Box(
+                Modifier.padding(3.dp).size(if (compact) 26.dp else 30.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(c?.let { androidx.compose.ui.graphics.Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant)
+                    .border(if (chosen) 3.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        androidx.compose.foundation.shape.CircleShape)
+                    .clickable { onColor(c) },
+                contentAlignment = Alignment.Center,
+            ) { if (c == null) Text("A", style = MaterialTheme.typography.labelSmall) }
+        }
+        WIRE_WIDTHS.forEach { w ->
+            FilterChip(abs(width - w) < 1e-6, { onWidth(w) }, { Text("$w") }, Modifier.padding(horizontal = 2.dp))
+        }
+    }
+    if (compact) Row(verticalAlignment = Alignment.CenterVertically) { content() }
+    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) { content() }
+    }
+}
+
+/** Rename a part (designator) and attach a note. Shows why a designator is not accepted. */
+@Composable
+private fun PartEditDialog(schematic: Schematic, id: Long, ref: String, note: String, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var refText by remember { mutableStateOf(ref) }
+    var noteText by remember { mutableStateOf(note) }
+    val error = schematic.refError(id, refText.trim())
+    val errorText = when (error) {
+        null -> null
+        "duplicate" -> stringResource(R.string.err_duplicate)
+        "spaces" -> stringResource(R.string.err_spaces)
+        "reserved" -> stringResource(R.string.err_reserved)
+        "too long" -> stringResource(R.string.err_too_long)
+        else -> stringResource(R.string.err_empty)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_part)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(refText, { refText = it.take(12) }, singleLine = true, isError = errorText != null,
+                    label = { Text(stringResource(R.string.part_name)) }, supportingText = { errorText?.let { Text(it) } })
+                OutlinedTextField(noteText, { noteText = it.take(80) }, label = { Text(stringResource(R.string.part_note)) }, maxLines = 3)
+            }
+        },
+        confirmButton = { TextButton({ onSave(refText.trim(), noteText) }, enabled = error == null) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }

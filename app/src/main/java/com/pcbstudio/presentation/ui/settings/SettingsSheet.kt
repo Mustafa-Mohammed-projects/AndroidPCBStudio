@@ -30,6 +30,30 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth as fillWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.pcbstudio.data.library.UserFile
+import com.pcbstudio.data.library.UserLibraryRepository
+import com.pcbstudio.data.settings.SettingsRepository
+import com.pcbstudio.presentation.icons.AppIcons
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import com.pcbstudio.R
 import com.pcbstudio.data.settings.AppSettings
 import com.pcbstudio.data.settings.SheetTheme
@@ -42,10 +66,44 @@ private fun BoardColor.label() = when (this) {
     BoardColor.YELLOW -> R.string.color_yellow
 }
 
-/** Bottom sheet with board colour, pad finish, schematic sheet theme and grid options. */
+/** State for the settings sheet: preferences plus the user's imported components. */
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val settingsRepository: SettingsRepository,
+    private val library: UserLibraryRepository,
+) : ViewModel() {
+    val settings = settingsRepository.settings
+    val files = library.files
+    /** Last import result: a success summary or the error text. */
+    val message = MutableStateFlow<Pair<Boolean, String>?>(null)
+
+    fun update(change: (AppSettings) -> AppSettings) = settingsRepository.update(change)
+
+    fun import(uri: android.net.Uri) = viewModelScope.launch {
+        runCatching { library.import(uri) }
+            .onSuccess { parts -> message.value = true to parts.joinToString { it.name } }
+            .onFailure { message.value = false to (it.message ?: it.javaClass.simpleName) }
+    }
+
+    fun remove(file: UserFile) = viewModelScope.launch { runCatching { library.remove(file) } }
+}
+
+/** Bottom sheet with board colour, pad finish, sheet theme, grid options and component import. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettingsSheet(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, onDismiss: () -> Unit) {
+fun SettingsSheet(onDismiss: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val files by viewModel.files.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val onChange = viewModel::update
+    var removing by remember { mutableStateOf<UserFile?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) viewModel.import(uri) }
+    removing?.let { f ->
+        AlertDialog(onDismissRequest = { removing = null }, title = { Text(f.components.joinToString { it.name }) },
+            text = { Text(stringResource(R.string.remove_component_confirm)) },
+            confirmButton = { TextButton({ viewModel.remove(f); removing = null }) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TextButton({ removing = null }) { Text(stringResource(R.string.cancel)) } })
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -83,6 +141,31 @@ fun SettingsSheet(settings: AppSettings, onChange: ((AppSettings) -> AppSettings
                 Text(stringResource(R.string.show_grid), style = MaterialTheme.typography.bodyLarge)
                 Switch(settings.showGrid, { v -> onChange { it.copy(showGrid = v) } })
             }
+
+            Text(stringResource(R.string.my_components), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.my_components_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton({ picker.launch(arrayOf("*/*")) }, Modifier.fillWidth()) {
+                Icon(AppIcons.Import, null, Modifier.size(18.dp)); Text(stringResource(R.string.import_component), Modifier.padding(start = 8.dp))
+            }
+            message?.let { (ok, text) ->
+                Text(
+                    if (ok) stringResource(R.string.import_ok, text) else stringResource(R.string.import_failed, text),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+            }
+            files.forEach { f ->
+                Row(Modifier.fillWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(f.components.joinToString { it.name }, style = MaterialTheme.typography.bodyMedium)
+                        Text(f.components.mapNotNull { it.customCategory }.distinct().joinToString().ifEmpty { f.components.first().categoryName },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton({ removing = f }) { Icon(AppIcons.Delete, stringResource(R.string.delete)) }
+                }
+            }
         }
     }
 }
+

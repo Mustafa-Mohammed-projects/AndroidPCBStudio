@@ -43,7 +43,12 @@ data class Footprint(
 enum class BodyShape { BOX, CYLINDER }
 
 /** Parametric 3D model description; meshes (and GLB files) are generated from it. */
-data class Model3D(val shape: BodyShape, val rgb: Int)
+data class Model3D(
+    val shape: BodyShape,
+    val rgb: Int,
+    /** Imported geometry (millimetres, Y up, origin at the part centre). When set it replaces the procedural body. */
+    val meshes: List<com.pcbstudio.engine.render3d.Mesh>? = null,
+)
 
 /**
  * A library part.
@@ -66,7 +71,12 @@ data class Component(
     val spiceModel: String? = null,
     val pinNamesProvided: Boolean = false,
     val powerNet: String? = null,
+    /** Name of a user-defined category; null for built-in ones. */
+    val customCategory: String? = null,
 ) {
+    /** Category label for lists and filters. */
+    val categoryName: String get() = customCategory ?: category.name
+
     /** True for parts that exist on the board (have pads). */
     val isPhysical: Boolean get() = footprint.pads.isNotEmpty()
 }

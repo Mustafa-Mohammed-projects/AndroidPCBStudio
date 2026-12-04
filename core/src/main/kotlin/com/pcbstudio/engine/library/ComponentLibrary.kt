@@ -13,21 +13,44 @@ fun interface ComponentProvider {
 object ComponentLibrary : ComponentProvider {
     private val builtIn: List<Component> by lazy { build() }
 
-    override fun components(): List<Component> = builtIn
+    private val index: Map<String, Component> by lazy { builtIn.associateBy { it.id } }
+    private val user = java.util.concurrent.CopyOnWriteArrayList<Component>()
+
+    /** Built-in parts followed by imported ones. */
+    override fun components(): List<Component> = builtIn + user
+
+    /** Parts imported by the user. */
+    fun userComponents(): List<Component> = user.toList()
+
+    /** Names of the categories used by imported parts that are not built-in categories. */
+    fun customCategories(): List<String> = user.mapNotNull { it.customCategory }.distinct().sorted()
+
+    /**
+     * Adds or replaces imported parts.
+     * @throws IllegalArgumentException when an id collides with a built-in part.
+     */
+    fun register(list: List<Component>) {
+        list.forEach { require(it.id !in index) { "Id ${it.id} is already used by a built-in part" } }
+        list.forEach { c -> user.removeAll { it.id == c.id }; user += c }
+    }
+
+    /** Removes imported parts. */
+    fun unregister(ids: Collection<String>) { user.removeAll { it.id in ids } }
 
     /** Finds a part by id. */
-    fun byId(id: String): Component? = builtIn.firstOrNull { it.id == id }
+    fun byId(id: String): Component? = index[id] ?: user.firstOrNull { it.id == id }
 
     /** Case-insensitive search over names, values and footprints, optionally limited to a category. */
-    fun search(query: String, category: Category? = null): List<Component> {
+    fun search(query: String, category: Category? = null, customCategory: String? = null): List<Component> {
         val q = query.trim()
-        return builtIn.filter {
-            (category == null || it.category == category) &&
+        return components().filter {
+            (category == null || (it.customCategory == null && it.category == category)) &&
+                (customCategory == null || it.customCategory == customCategory) &&
                 (it.name.contains(q, true) || it.value.contains(q, true) || it.footprint.name.contains(q, true))
         }
     }
 
-    private val prefixes = mapOf(RESISTOR to "R", CAPACITOR to "C", INDUCTOR to "L", DIODE to "D", TRANSISTOR to "Q",
+    internal val prefixes = mapOf(RESISTOR to "R", CAPACITOR to "C", INDUCTOR to "L", DIODE to "D", TRANSISTOR to "Q",
         IC to "U", MODULE to "U", CONNECTOR to "J", CRYSTAL to "Y", RELAY to "K", TRANSFORMER to "T", SENSOR to "U",
         DISPLAY to "DS", SWITCH to "SW", MISC to "X", POWER to "#PWR", SOURCE to "BT", OPTO to "U", MOTOR to "M")
 

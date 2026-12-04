@@ -114,9 +114,11 @@ private class BoardRenderer : GLSurfaceView.Renderer {
         Matrix.multiplyMM(mvp, 0, projection, 0, view, 0)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(program, "uMvp"), 1, false, mvp, 0)
         val color = GLES30.glGetUniformLocation(program, "uColor")
+        val specular = GLES30.glGetUniformLocation(program, "uSpec")
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glEnableVertexAttribArray(1)
         for ((buffer, mesh) in scene) {
+            GLES30.glUniform1f(specular, specularOf(mesh.rgb))
             GLES30.glUniform3f(color, (mesh.rgb shr 16 and 255) / 255f, (mesh.rgb shr 8 and 255) / 255f, (mesh.rgb and 255) / 255f)
             buffer.position(0)
             GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 24, buffer)
@@ -136,6 +138,14 @@ private class BoardRenderer : GLSurfaceView.Renderer {
         return id
     }
 
+    /** Shiny for bare metal and gold, faint for plastic. */
+    private fun specularOf(rgb: Int): Float {
+        val r = rgb shr 16 and 255; val g = rgb shr 8 and 255; val b = rgb and 255
+        val grey = minOf(r, g, b) > 0xA0 && maxOf(r, g, b) - minOf(r, g, b) < 0x28
+        val gold = r > 0xC0 && g > 0x90 && b < 0x70
+        return if (grey || gold) 0.7f else 0.12f
+    }
+
     private companion object {
         const val VERTEX = """#version 300 es
             layout(location = 0) in vec3 aPos;
@@ -147,10 +157,16 @@ private class BoardRenderer : GLSurfaceView.Renderer {
             precision mediump float;
             in vec3 vNormal;
             uniform vec3 uColor;
+            uniform float uSpec;
             out vec4 color;
             void main() {
-                float light = 0.35 + 0.65 * abs(dot(normalize(vNormal), normalize(vec3(0.4, 1.0, 0.3))));
-                color = vec4(uColor * light, 1.0);
+                vec3 n = normalize(vNormal);
+                float key = abs(dot(n, normalize(vec3(0.4, 1.0, 0.3))));
+                float fill = abs(dot(n, normalize(vec3(-0.6, 0.3, -0.7)))) * 0.25;
+                vec3 h = normalize(vec3(0.4, 1.0, 0.3) + vec3(0.0, 0.6, 1.0));
+                float spec = pow(abs(dot(n, h)), 28.0) * uSpec;
+                vec3 base = uColor * (0.30 + 0.62 * key + fill);
+                color = vec4(base + vec3(spec), 1.0);
             }"""
     }
 }

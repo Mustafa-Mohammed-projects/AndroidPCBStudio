@@ -16,9 +16,9 @@ object ProjectCodec {
     fun encode(d: Design): String = buildString {
         fun line(vararg fields: Any) = appendLine(fields.joinToString("\t") { esc(it.toString()) })
         appendLine(HEADER)
-        line("BOARD", d.boardWidth, d.boardHeight)
-        d.schematic.parts.forEach { line("PART", it.id, it.componentId, it.ref, it.position.x, it.position.y, it.rotation) }
-        d.schematic.wires.forEach { line("WIRE", it.id, it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y, it.group) }
+        line("BOARD", d.boardWidth, d.boardHeight, d.copperLayers)
+        d.schematic.parts.forEach { line("PART", it.id, it.componentId, it.ref, it.position.x, it.position.y, it.rotation, it.note) }
+        d.schematic.wires.forEach { line("WIRE", it.id, it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y, it.group, it.color ?: "-", it.width ?: "-") }
         d.schematic.labels.forEach { line("LABEL", it.id, it.position.x, it.position.y, it.name) }
         d.layout.forEach { (ref, e) -> line("PLACE", ref, e.at.x, e.at.y, e.rotation) }
         d.traces.forEach { line("TRACE", it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y, it.width, it.layer, it.net) }
@@ -37,6 +37,7 @@ object ProjectCodec {
         val vias = mutableListOf<Via>()
         var width = 100.0
         var height = 80.0
+        var layers = 2
         for (raw in lines.drop(1)) {
             val f = raw.split('\t').map(::unesc)
             fun d(i: Int): Double = f[i].toDouble().also { require(it.isFinite()) { "Bad number" } }
@@ -45,10 +46,12 @@ object ProjectCodec {
                 when (f[0]) {
                     "BOARD" -> {
                         width = d(1); height = d(2)
+                        layers = f.getOrNull(3)?.toInt()?.takeIf { it in Design.LAYER_CHOICES } ?: 2
                         require(width in 1.0..1000.0 && height in 1.0..1000.0) { "Board size out of range" }
                     }
-                    "PART" -> parts += Part(f[1].toLong(), f[2], f[3], p(4), f[6].toInt())
-                    "WIRE" -> wires += Wire(f[1].toLong(), Segment(p(2), p(4)), f.getOrNull(6)?.toLong() ?: f[1].toLong())
+                    "PART" -> parts += Part(f[1].toLong(), f[2], f[3], p(4), f[6].toInt(), f.getOrNull(7).orEmpty())
+                    "WIRE" -> wires += Wire(f[1].toLong(), Segment(p(2), p(4)), f.getOrNull(6)?.toLong() ?: f[1].toLong(),
+                        f.getOrNull(7)?.toIntOrNull(), f.getOrNull(8)?.toDoubleOrNull()?.takeIf { it in 0.05..3.0 })
                     "LABEL" -> labels += NetLabel(f[1].toLong(), p(2), f[4])
                     "PLACE" -> layout[f[1]] = LayoutEntry(p(2), f[4].toInt())
                     "TRACE" -> traces += Trace(Segment(p(1), p(3)), d(5), f[6].toInt(), f[7])
@@ -59,6 +62,6 @@ object ProjectCodec {
                 throw IllegalArgumentException("Truncated record: ${f[0]}", e)
             }
         }
-        return Design(Schematic(parts, wires, labels), layout, traces, vias, width, height)
+        return Design(Schematic(parts, wires, labels), layout, traces, vias, width, height, layers)
     }
 }

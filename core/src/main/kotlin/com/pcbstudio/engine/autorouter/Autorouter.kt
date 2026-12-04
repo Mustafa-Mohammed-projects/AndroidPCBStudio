@@ -80,6 +80,7 @@ class Autorouter(
         val cols = floor(board.width / grid).toInt() + 1
         val rows = floor(board.height / grid).toInt() + 1
         val layers = board.copperLayers
+        val usable = if (board.singleSided) listOf(layers - 1) else (0 until layers).toList()
         val traceBlocked = obstacles(board, net, cols, rows, board.rules.traceWidth / 2)
         val viaBlocked = obstacles(board, net, cols, rows, board.rules.viaDiameter / 2)
 
@@ -88,8 +89,9 @@ class Autorouter(
             Math.round(p.y / grid).toInt().coerceIn(0, rows - 1),
             layer,
         )
-        val starts = (0 until layers).filter { from.isOn(it) }.map { cell(from.center, it) }
-        val goals = (0 until layers).filter { to.isOn(it) }.map { cell(to.center, it) }.toSet()
+        val starts = usable.filter { from.isOn(it) }.map { cell(from.center, it) }
+        val goals = usable.filter { to.isOn(it) }.map { cell(to.center, it) }.toSet()
+        if (starts.isEmpty() || goals.isEmpty()) return null
         val goal = goals.first()
 
         fun heuristic(n: Node): Double {
@@ -130,8 +132,8 @@ class Autorouter(
                 relax(Node(x, y, n.layer), (if (dx != 0 && dy != 0) sqrt(2.0) else 1.0) + turn)
             }
             val index = n.y * cols + n.x
-            if ((0 until layers).none { viaBlocked[it][index] }) {
-                for (l in 0 until layers) if (l != n.layer) relax(Node(n.x, n.y, l), viaCost)
+            if (usable.size > 1 && (0 until layers).none { viaBlocked[it][index] }) {
+                for (l in usable) if (l != n.layer) relax(Node(n.x, n.y, l), viaCost)
             }
         }
         return null

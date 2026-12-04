@@ -8,7 +8,7 @@ import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+private const val MAX_IMPORT_BYTES = 24 * 1024 * 1024
 
 /** Reads a UTF-8 document chosen through SAF, rejecting oversized files. */
 suspend fun readText(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {

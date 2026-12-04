@@ -51,10 +51,10 @@ object PcbScene {
 
         // Copper: bottom first (ghosted), then top.
         fun traceColor(layer: Int): Int = if (real) c(style.color.trace, if (layer == 0) 255 else 90)
-        else if (layer == 0) c(0xE0504A, 235) else c(0x4A90E0, 200)
-        val layers = (0 until board.copperLayers).filter { it == 0 || it == board.copperLayers - 1 }.sortedDescending()
+        else when (layer) { 0 -> c(0xE0504A, 235); board.copperLayers - 1 -> c(0x4A90E0, 200); 1 -> c(0xE0C040, 170); else -> c(0x40C0A0, 170) }
+        val layers = (0 until board.copperLayers).filter { real.not() || it == 0 || it == board.copperLayers - 1 }.sortedDescending()
         for (layer in layers) {
-            if ((layer == 0 && !style.showTop) || (layer != 0 && !style.showBottom)) continue
+            if ((layer == 0 && !style.showTop) || (layer == board.copperLayers - 1 && !style.showBottom)) continue
             for (t in board.traces.filter { it.layer == layer }) {
                 if (real && layer == 0) out += LineShape(t.segment.a, t.segment.b, t.width + 0.14, c(0x000000, 70))
                 out += LineShape(t.segment.a, t.segment.b, t.width, traceColor(layer))

@@ -111,7 +111,7 @@ fun EditorScreen(onBack: () -> Unit, viewModel: EditorViewModel = hiltViewModel(
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
-                0 -> SchematicEditorScreen(state.design, settings, palette, schematicView, viewModel::editSchematic, viewModel::movePart)
+                0 -> SchematicEditorScreen(state.design, settings, palette, schematicView, viewModel::editSchematic, viewModel::movePart, viewModel::edit)
                 1 -> PcbEditorScreen(state, settings, pcbView, viewModel::edit, viewModel::autoroute)
                 2 -> state.board?.let {
                     Viewer3DScreen(it, state.design, settings.boardColor.mask, settings.boardColor.trace, settings.finish.base)
@@ -125,7 +125,7 @@ fun EditorScreen(onBack: () -> Unit, viewModel: EditorViewModel = hiltViewModel(
             renaming = false; viewModel.rename(it)
         }
     }
-    if (showSettings) SettingsSheet(settings, viewModel::updateSettings) { showSettings = false }
+    if (showSettings) SettingsSheet { showSettings = false }
     state.message?.let {
         AlertDialog(onDismissRequest = viewModel::dismissMessage, text = { Text(it) },
             confirmButton = { TextButton(viewModel::dismissMessage) { Text("OK") } })

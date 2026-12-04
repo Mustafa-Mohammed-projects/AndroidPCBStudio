@@ -159,7 +159,7 @@ fun ProjectListScreen(onOpen: (Long) -> Unit, viewModel: ProjectListViewModel = 
         AlertDialog(onDismissRequest = { viewModel.error.value = null }, text = { Text(message) },
             confirmButton = { TextButton({ viewModel.error.value = null }) { Text("OK") } })
     }
-    if (showSettings) SettingsSheet(settings, viewModel::updateSettings) { showSettings = false }
+    if (showSettings) SettingsSheet { showSettings = false }
 }
 
 @Composable

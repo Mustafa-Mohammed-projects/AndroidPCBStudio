@@ -16,10 +16,17 @@ private const val EPS = 1e-6
 private fun near(a: Point, b: Point) = abs(a.x - b.x) < EPS && abs(a.y - b.y) < EPS
 
 /** A placed symbol instance. */
-data class Part(val id: Long, val componentId: String, val ref: String, val position: Point, val rotation: Int = 0)
+/** A placed part. [note] is free text the user attaches to it (shown under the symbol). */
+data class Part(val id: Long, val componentId: String, val ref: String, val position: Point, val rotation: Int = 0, val note: String = "")
 
 /** A straight wire. Segments created by one drag share a [group] and are deleted together. */
-data class Wire(val id: Long, val segment: Segment, val group: Long = id)
+data class Wire(
+    val id: Long, val segment: Segment, val group: Long = id,
+    /** Literal ARGB colour, or null for the theme's wire colour. */
+    val color: Int? = null,
+    /** Stroke width in mm, or null for the default. */
+    val width: Double? = null,
+)
 
 /** Names the net passing through [position]. */
 data class NetLabel(val id: Long, val position: Point, val name: String)
@@ -51,12 +58,12 @@ data class Schematic(
      * Adds an orthogonal route from [a] to [b]: one segment when aligned, otherwise two joined at an elbow
      * (horizontal first unless [verticalFirst]).
      */
-    fun addRoute(a: Point, b: Point, verticalFirst: Boolean = false): Schematic {
+    fun addRoute(a: Point, b: Point, verticalFirst: Boolean = false, color: Int? = null, width: Double? = null): Schematic {
         if (near(a, b)) return this
         val id = freshId()
         val aligned = abs(a.x - b.x) < EPS || abs(a.y - b.y) < EPS
         val points = if (aligned) listOf(a, b) else listOf(a, if (verticalFirst) Point(a.x, b.y) else Point(b.x, a.y), b)
-        val added = points.zipWithNext().mapIndexed { i, (p, q) -> Wire(id + i, Segment(p, q), id) }
+        val added = points.zipWithNext().mapIndexed { i, (p, q) -> Wire(id + i, Segment(p, q), id, color, width) }
         return copy(wires = wires + added)
     }
 
@@ -64,6 +71,29 @@ data class Schematic(
     fun addLabel(at: Point, name: String): Schematic = copy(labels = labels + NetLabel(freshId(), at, name))
 
     fun movePart(id: Long, to: Point): Schematic = copy(parts = parts.map { if (it.id == id) it.copy(position = to) else it })
+
+    /** Sets colour and width for the whole wire route containing [id] (a wire id). Null keeps the default. */
+    fun styleWire(id: Long, color: Int?, width: Double?): Schematic {
+        val group = wires.firstOrNull { it.id == id }?.group ?: return this
+        return copy(wires = wires.map { if (it.group == group) it.copy(color = color, width = width) else it })
+    }
+
+    /** Sets the free-text note of a part. */
+    fun setNote(id: Long, note: String): Schematic =
+        copy(parts = parts.map { if (it.id == id) it.copy(note = note.trim().take(80)) else it })
+
+    /**
+     * Why [ref] cannot name part [id], or null when it is fine: it must be 1..12 characters without
+     * spaces, must not start with '#' (reserved for power ports) and must be unused.
+     */
+    fun refError(id: Long, ref: String): String? = when {
+        ref.isBlank() -> "empty"
+        ref.length > 12 -> "too long"
+        ref.any { it.isWhitespace() } -> "spaces"
+        ref.startsWith("#") -> "reserved"
+        parts.any { it.id != id && it.ref == ref } -> "duplicate"
+        else -> null
+    }
 
     fun rotatePart(id: Long): Schematic =
         copy(parts = parts.map { if (it.id == id) it.copy(rotation = (it.rotation + 1) % 4) else it })

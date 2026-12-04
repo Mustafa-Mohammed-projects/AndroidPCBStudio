@@ -105,6 +105,10 @@ fun PcbEditorScreen(
             Button(onAutoroute, enabled = !state.busy) {
                 Icon(AppIcons.Route, null, Modifier.size(18.dp)); Text(stringResource(R.string.autoroute), Modifier.padding(start = 6.dp))
             }
+            Design.LAYER_CHOICES.forEach { n ->
+                FilterChip(design.copperLayers == n, { onEdit { DesignUseCases.withLayers(it, n) } },
+                    { Text(if (n == 1) stringResource(R.string.layers_1) else stringResource(R.string.layers_n, n)) })
+            }
             FilterChip(mode == ViewMode.REALISTIC, { mode = ViewMode.REALISTIC }, { Text(stringResource(R.string.realistic)) })
             FilterChip(mode == ViewMode.LAYOUT, { mode = ViewMode.LAYOUT }, { Text(stringResource(R.string.layout)) })
             FilterChip(showTop, { showTop = !showTop }, { Text(stringResource(R.string.top)) })
