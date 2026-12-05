@@ -57,6 +57,7 @@ fun EditorScreen(onBack: () -> Unit, viewModel: EditorViewModel = hiltViewModel(
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showBom by remember { mutableStateOf(false) }
     var exportType by rememberSaveable { mutableStateOf<ExportType?>(null) }
     val context = LocalContext.current
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -90,6 +91,7 @@ fun EditorScreen(onBack: () -> Unit, viewModel: EditorViewModel = hiltViewModel(
                         Box {
                             IconButton({ menu = true }, enabled = state.loaded) { Icon(AppIcons.Export, stringResource(R.string.export)) }
                             DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem({ Text(stringResource(R.string.bom)) }, { menu = false; showBom = true })
                                 ExportType.entries.forEach { type ->
                                     DropdownMenuItem({ Text(type.fileName) }, { menu = false; exportType = type; saver.launch(type.fileName) })
                                 }
@@ -125,6 +127,7 @@ fun EditorScreen(onBack: () -> Unit, viewModel: EditorViewModel = hiltViewModel(
             renaming = false; viewModel.rename(it)
         }
     }
+    if (showBom) BomDialog(state.design, { prices -> viewModel.edit { it.copy(prices = prices) } }, { showBom = false })
     if (showSettings) SettingsSheet(onDismiss = { showSettings = false })
     state.message?.let {
         AlertDialog(onDismissRequest = viewModel::dismissMessage, text = { Text(it) },

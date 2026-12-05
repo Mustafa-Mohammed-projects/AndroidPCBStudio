@@ -153,7 +153,7 @@ object RoutingUseCases {
         if (net == null) return design.copy(pours = others)
         if (layer !in 0 until design.boardLayers) return design
         if (design.copperLayers == 1 && layer != design.boardLayers - 1) return design
-        return design.copy(pours = others + Pour(layer, net))
+        return design.copy(pours = others + Pour(layer, net, thermal = design.pours.firstOrNull { it.layer == layer }?.thermal ?: false))
     }
 
     // ---- Trace style -------------------------------------------------------------------------------------------
@@ -192,6 +192,11 @@ object RoutingUseCases {
     enum class BoardShape { RECTANGLE, ROUNDED, CIRCLE, L_SHAPE }
 
     const val BAD_SIZE = "bad-size"
+    const val BAD_HOLE = "bad_hole"
+    const val NO_ROOM = "no_room"
+    const val ALREADY_LONG = "already_long"
+    const val NOT_A_CHAIN = "not_a_chain"
+    const val SHOVE_BLOCKED = "shove_blocked"
     const val BAD_OUTLINE = "bad-outline"
 
     /** The outline to edit: the stored polygon, or the board rectangle. */
@@ -222,4 +227,48 @@ object RoutingUseCases {
     /** Sets the finished thickness (mm) and copper weight (oz). */
     fun setStackup(design: Design, thickness: Double, copperOz: Double): Design =
         design.copy(stackup = Stackup(thickness.coerceIn(0.4, 4.0), copperOz.coerceIn(0.25, 4.0)))
+
+    // ---- Mounting holes and pour options -----------------------------------------------------------------------
+
+    /** Adds a mounting hole of [drill] mm at [at]; a [ring] larger than the drill makes it plated. */
+    fun addHole(design: Design, at: Point, drill: Double = 3.2, ring: Double = 0.0): EditResult {
+        if (!drill.isFinite() || drill !in 0.2..20.0 || !ring.isFinite() || ring !in 0.0..40.0) return EditResult(design, BAD_SIZE)
+        val outline = editableOutline(design)
+        if (Outlines.signedEdgeDistance(outline, at) < drill / 2 + 0.3) return EditResult(design, BAD_HOLE)
+        if (design.holes.any { it.center.distanceTo(at) < (it.drill + drill) / 2 + 0.25 }) return EditResult(design, BAD_HOLE)
+        return EditResult(design.copy(holes = design.holes + Hole(at, drill, ring)))
+    }
+
+    /** Index of the mounting hole under [p] (within its radius or 1.5 mm), or -1. */
+    fun holeAt(design: Design, p: Point): Int =
+        design.holes.indices.filter { design.holes[it].center.distanceTo(p) <= maxOf(design.holes[it].drill / 2, 1.5) }
+            .minByOrNull { design.holes[it].center.distanceTo(p) } ?: -1
+
+    fun removeHole(design: Design, index: Int): Design =
+        if (index in design.holes.indices) design.copy(holes = design.holes.filterIndexed { i, _ -> i != index }) else design
+
+    fun moveHole(design: Design, index: Int, to: Point): EditResult {
+        val h = design.holes.getOrNull(index) ?: return EditResult(design)
+        val others = design.copy(holes = design.holes.filterIndexed { i, _ -> i != index })
+        val r = addHole(others, to, h.drill, h.ring)
+        return if (r.ok) EditResult(r.design.copy(holes = r.design.holes.let { l -> l.take(index) + l.last() + l.drop(index).dropLast(1) }))
+        else r
+    }
+
+    /** One hole of [drill] mm in each corner of the board's bounding box, [inset] mm from the edges (rectangular boards). */
+    fun cornerHoles(design: Design, drill: Double = 3.2, ring: Double = 0.0, inset: Double = 4.0): EditResult {
+        var d = design
+        val pts = listOf(Point(inset, inset), Point(design.boardWidth - inset, inset),
+            Point(design.boardWidth - inset, design.boardHeight - inset), Point(inset, design.boardHeight - inset))
+        for (pt in pts) {
+            val r = addHole(d, pt, drill, ring)
+            if (!r.ok) return r.copy(design = design)
+            d = r.design
+        }
+        return EditResult(d)
+    }
+
+    /** Turns thermal relief (spoked connection of through-hole pads) on or off for the pour of [layer]. */
+    fun setThermal(design: Design, layer: Int, on: Boolean): Design =
+        design.copy(pours = design.pours.map { if (it.layer == layer) it.copy(thermal = on) else it })
 }

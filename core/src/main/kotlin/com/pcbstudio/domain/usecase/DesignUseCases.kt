@@ -85,12 +85,18 @@ object DesignUseCases {
         Placement(p.ref, component, entry.at, entry.rotation)
     }
 
+    /** Mounting holes as pads without a net, so clearance, pours, routing and drill files treat them like any hole. */
+    private fun holePads(design: Design): List<Pad> = design.holes.mapIndexed { i, h ->
+        if (h.plated) Pad("MH${i + 1}", h.center, h.ring, null, h.drill, 0)
+        else Pad("MH${i + 1}", h.center, h.drill, null, h.drill, 0, npth = true)
+    }
+
     /** Builds the board with pads, nets and saved routing. */
     fun board(design: Design): Board {
         val nets = withPowerLabels(design).nets(pinPositions(design))
         val layers = design.boardLayers
         return Board(design.boardWidth, design.boardHeight, copperLayers = layers, singleSided = design.copperLayers == 1,
-            pads = BoardBuilder.pads(placements(design), nets, layers), traces = design.traces, vias = design.vias,
+            pads = BoardBuilder.pads(placements(design), nets, layers) + holePads(design), traces = design.traces, vias = design.vias,
             netRules = design.netRules, pours = design.pours, stackup = design.stackup,
             outline = design.outline, traceColor = design.traceColor)
     }

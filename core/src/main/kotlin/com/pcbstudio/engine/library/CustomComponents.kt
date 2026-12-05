@@ -3,6 +3,7 @@ package com.pcbstudio.engine.library
 import com.pcbstudio.domain.model.*
 import com.pcbstudio.engine.render3d.Mesh
 import com.pcbstudio.engine.render3d.ModelImport
+import com.pcbstudio.engine.render3d.StepImport
 import com.pcbstudio.utils.Json
 import com.pcbstudio.utils.decodeBase64
 
@@ -89,6 +90,10 @@ object CustomComponents {
             m["glbBase64"] != null -> ModelImport.glb(decodeBase64(str(m, "glbBase64", name, true)!!), (unit ?: 1000.0) * scale)
             m["stlBase64"] != null -> ModelImport.stl(decodeBase64(str(m, "stlBase64", name, true)!!), rgb, (unit ?: 1.0) * scale,
                 str(m, "upAxis", name)?.lowercase() != "y")
+            m["step"] != null || m["stepBase64"] != null -> {
+                val text = if (m["step"] != null) str(m, "step", name, true)!! else String(decodeBase64(str(m, "stepBase64", name, true)!!), Charsets.UTF_8)
+                StepImport.parse(text, rgb).meshes
+            }
             m["obj"] != null -> ModelImport.obj(str(m, "obj", name, true)!!, rgb, (unit ?: 1.0) * scale, str(m, "upAxis", name)?.lowercase() == "z")
             else -> null
         }

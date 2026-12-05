@@ -178,8 +178,9 @@ class EditorViewModel @Inject constructor(
                 val bytes = withContext(Dispatchers.Default) {
                     val board = DesignUseCases.board(design)
                     when (type) {
-                        ExportType.FABRICATION -> zip(gerber.export(board, "board", DesignUseCases.placements(design), state.value.name))
-                        ExportType.BOM -> AssemblyExporter.bom(DesignUseCases.placements(design)).toByteArray()
+                        ExportType.FABRICATION -> com.pcbstudio.engine.export.FabPack.zip(com.pcbstudio.engine.export.FabPack.files(
+                            board, DesignUseCases.placements(design), "board", state.value.name, design.prices))
+                        ExportType.BOM -> com.pcbstudio.engine.export.Bom.csv(DesignUseCases.placements(design), design.prices).toByteArray()
                         ExportType.PLACEMENT -> AssemblyExporter.pickAndPlace(DesignUseCases.placements(design)).toByteArray()
                         ExportType.PROJECT -> ProjectCodec.encode(design).toByteArray()
                         ExportType.GLB -> ModelExporter.glb(MeshFactory.board(board))

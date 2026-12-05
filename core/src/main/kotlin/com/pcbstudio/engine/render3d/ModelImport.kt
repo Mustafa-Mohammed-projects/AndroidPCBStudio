@@ -10,7 +10,7 @@ object ModelImport {
     /** Upper bound that keeps a hostile or huge file from exhausting memory. */
     const val MAX_TRIANGLES = 400_000
 
-    private class Tris {
+    internal class Tris {
         val data = ArrayList<Float>()
         var count = 0
         fun add(a: FloatArray, b: FloatArray, c: FloatArray) {

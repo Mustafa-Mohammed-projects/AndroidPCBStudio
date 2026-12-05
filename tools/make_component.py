@@ -14,7 +14,7 @@ Examples
 Packages: a library footprint name (SOIC-8, DIP-14, TO-92, TO-220, ...) or sip:<pins>:<pitch> (single row,
 through-hole, pin 1 square) or dual:<pins>:<pitch>:<row spacing> (two rows, through-hole).
 Pin sides default to left for the first half of the pins and right for the second half.
-A model file ends in .glb, .stl or .obj and is embedded in the output. Only the Python standard library is used.
+A model file ends in .glb, .stl, .obj, .step or .stp (STEP: planar and cylindrical faces only) and is embedded in the output. Only the Python standard library is used.
 """
 import argparse, base64, json, os, re, sys
 
@@ -91,8 +91,11 @@ def model(path, color, shape, up_axis):
         elif ext == ".obj":
             m["obj"] = data.decode("utf-8", "replace")
             m["upAxis"] = up_axis
+        elif ext in (".step", ".stp"):
+            # Limited reader: planar and cylindrical faces only (see docs/ADVANCED.md).
+            m["stepBase64"] = base64.b64encode(data).decode()
         else:
-            fail("model must be .glb, .stl or .obj (STEP is not supported: convert it first)")
+            fail("model must be .glb, .stl, .obj, .step or .stp")
     return m
 
 
@@ -109,7 +112,7 @@ def main():
     ap.add_argument("--color", default="#2A2A2A")
     ap.add_argument("--shape", choices=["box", "cylinder"], default="box")
     ap.add_argument("--body", help="WxDxH in mm for sip/dual packages")
-    ap.add_argument("--model", help=".glb, .stl or .obj file to embed")
+    ap.add_argument("--model", help=".glb, .stl, .obj, .step or .stp file to embed")
     ap.add_argument("--up-axis", choices=["y", "z"], default="z", help="vertical axis of an STL/OBJ model (default z)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()

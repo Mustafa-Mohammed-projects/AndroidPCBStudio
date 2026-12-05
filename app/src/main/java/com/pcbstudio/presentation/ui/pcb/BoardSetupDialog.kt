@@ -122,6 +122,8 @@ fun BoardSetupDialog(
                         nets.forEach { n ->
                             FilterChip(current == n, { onEdit { RoutingUseCases.setPour(it, l, n) } }, { Text(n) })
                         }
+                        val pour = design.pours.firstOrNull { it.layer == l }
+                        if (pour != null && !pour.isFloating) FilterChip(pour.thermal, { onEdit { RoutingUseCases.setThermal(it, l, !pour.thermal) } }, { Text(stringResource(R.string.thermal_relief)) })
                     }
                 }
                 Text(stringResource(R.string.pour_note), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,

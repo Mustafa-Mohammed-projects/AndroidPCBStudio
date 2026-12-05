@@ -23,6 +23,10 @@ data class Design(
     val outline: List<Point> = emptyList(),
     /** Default trace colour (0xRRGGBB); null = automatic. */
     val traceColor: Int? = null,
+    /** Mounting holes. */
+    val holes: List<Hole> = emptyList(),
+    /** Unit prices typed in by the user, by library part id (used by the BOM). */
+    val prices: Map<String, Double> = emptyMap(),
 ) {
     /** Layers of the [Board]: a single-sided board is a two-layer board that only routes on the bottom. */
     val boardLayers: Int get() = maxOf(2, copperLayers)

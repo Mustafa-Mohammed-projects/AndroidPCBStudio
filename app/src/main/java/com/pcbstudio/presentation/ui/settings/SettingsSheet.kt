@@ -85,6 +85,18 @@ class SettingsViewModel @Inject constructor(
             .onFailure { message.value = false to (it.message ?: it.javaClass.simpleName) }
     }
 
+    fun importKiCad(symbols: android.net.Uri?, footprint: android.net.Uri?) = viewModelScope.launch {
+        runCatching { library.importKiCad(symbols, footprint) }
+            .onSuccess { parts -> message.value = true to parts.joinToString { it.name } }
+            .onFailure { message.value = false to (it.message ?: it.javaClass.simpleName) }
+    }
+
+    fun save(spec: com.pcbstudio.engine.library.PartSpec) = viewModelScope.launch {
+        runCatching { library.save(spec) }
+            .onSuccess { parts -> message.value = true to parts.joinToString { it.name } }
+            .onFailure { message.value = false to (it.message ?: it.javaClass.simpleName) }
+    }
+
     fun remove(file: UserFile) = viewModelScope.launch { runCatching { library.remove(file) } }
 }
 
@@ -98,6 +110,12 @@ fun SettingsSheet(onDismiss: () -> Unit, viewModel: SettingsViewModel = hiltView
     val onChange = viewModel::update
     var removing by remember { mutableStateOf<UserFile?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) viewModel.import(uri) }
+    var kicadSymbols by remember { mutableStateOf<android.net.Uri?>(null) }
+    var kicadFootprint by remember { mutableStateOf<android.net.Uri?>(null) }
+    var editingPart by remember { mutableStateOf(false) }
+    val symbolPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) kicadSymbols = uri }
+    val footprintPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) kicadFootprint = uri }
+    if (editingPart) PartEditorDialog(onDismiss = { editingPart = false }, onSave = { viewModel.save(it); editingPart = false })
     removing?.let { f ->
         AlertDialog(onDismissRequest = { removing = null }, title = { Text(f.components.joinToString { it.name }) },
             text = { Text(stringResource(R.string.remove_component_confirm)) },
@@ -145,6 +163,19 @@ fun SettingsSheet(onDismiss: () -> Unit, viewModel: SettingsViewModel = hiltView
             Text(stringResource(R.string.my_components), style = MaterialTheme.typography.titleSmall)
             Text(stringResource(R.string.my_components_hint), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton({ editingPart = true }, Modifier.fillWidth()) { Text(stringResource(R.string.new_part)) }
+            Text(stringResource(R.string.kicad_import), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.kicad_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ symbolPicker.launch(arrayOf("*/*")) }, Modifier.weight(1f)) {
+                    Text(if (kicadSymbols != null) "✓ " + stringResource(R.string.kicad_symbol) else stringResource(R.string.kicad_symbol))
+                }
+                OutlinedButton({ footprintPicker.launch(arrayOf("*/*")) }, Modifier.weight(1f)) {
+                    Text(if (kicadFootprint != null) "✓ " + stringResource(R.string.kicad_footprint) else stringResource(R.string.kicad_footprint))
+                }
+            }
+            OutlinedButton({ viewModel.importKiCad(kicadSymbols, kicadFootprint); kicadSymbols = null; kicadFootprint = null },
+                Modifier.fillWidth(), enabled = kicadSymbols != null || kicadFootprint != null) { Text(stringResource(R.string.kicad_import_go)) }
             OutlinedButton({ picker.launch(arrayOf("*/*")) }, Modifier.fillWidth()) {
                 Icon(AppIcons.Import, null, Modifier.size(18.dp)); Text(stringResource(R.string.import_component), Modifier.padding(start = 8.dp))
             }

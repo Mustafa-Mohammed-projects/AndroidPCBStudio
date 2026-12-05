@@ -20,6 +20,8 @@ data class Pad(
     val drill: Double = 0.0,
     val layer: Layer = 0,
     val shape: PadShape = PadShape.ROUND,
+    /** A mechanical (non-plated) hole: no copper, only a drill, listed in its own drill file. */
+    val npth: Boolean = false,
 ) {
     /** Radius used for clearance checks. */
     val radius: Double get() = if (shape == PadShape.RECT) diameter * 0.70711 else diameter / 2
@@ -83,7 +85,7 @@ data class NetRule(val width: Double? = null, val clearance: Double? = null) {
  * clearance, keeps its distance from copper of other nets and touches copper of its own net (no thermal relief).
  * Islands cut off by routing are not removed; the fill is not a substitute for a connectivity check.
  */
-data class Pour(val layer: Layer, val net: String, val clearance: Double? = null) {
+data class Pour(val layer: Layer, val net: String, val clearance: Double? = null, val thermal: Boolean = false) {
     /** A floating pour has no net: it keeps clear of all copper and is not connected to anything. */
     val isFloating: Boolean get() = net.isEmpty()
 
@@ -91,6 +93,19 @@ data class Pour(val layer: Layer, val net: String, val clearance: Double? = null
     fun clears(other: String?): Boolean = isFloating || other != net
 
     companion object { const val FLOATING = "" }
+}
+
+/**
+ * A mounting hole. [ring] 0 (or not larger than [drill]) makes it a non-plated hole; a larger [ring] is a plated
+ * hole with a copper ring of that diameter that belongs to no net.
+ */
+data class Hole(val center: Point, val drill: Double, val ring: Double = 0.0) {
+    val plated: Boolean get() = ring > drill
+
+    companion object {
+        /** Common screw sizes: name to drill diameter (clearance hole) in mm. */
+        val PRESETS = listOf("M2" to 2.2, "M2.5" to 2.7, "M3" to 3.2, "M4" to 4.3)
+    }
 }
 
 /** Fabrication stack-up the user can edit: finished board thickness in mm and copper weight in oz/ft². */

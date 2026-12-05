@@ -5,6 +5,10 @@ import android.net.Uri
 import com.pcbstudio.domain.model.Component
 import com.pcbstudio.engine.library.ComponentLibrary
 import com.pcbstudio.engine.library.CustomComponents
+import com.pcbstudio.engine.library.KiCadImport
+import com.pcbstudio.engine.library.PadPattern
+import com.pcbstudio.engine.library.PartBuilder
+import com.pcbstudio.engine.library.PartSpec
 import com.pcbstudio.utils.readText
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -47,19 +51,48 @@ class UserLibraryRepository @Inject constructor(@ApplicationContext private val 
     private fun safeName(parts: List<Component>) =
         parts.first().id.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60) + ".pcbcomp"
 
-    /** Imports a component file; returns the new parts or throws an error with a readable message. */
-    suspend fun import(uri: Uri): List<Component> {
-        val text = readText(context, uri)
+    /** Parses [text] (a `.pcbcomp` file), stores it and registers its parts. */
+    private suspend fun store(text: String): List<Component> {
         val parts = withContext(Dispatchers.Default) { CustomComponents.parse(text) }
-        withContext(Dispatchers.IO) {
-            // Parsing succeeded: store the original text, then register.
-            File(dir, safeName(parts)).writeText(text)
-        }
+        withContext(Dispatchers.IO) { File(dir, safeName(parts)).writeText(text) }
         ComponentLibrary.register(parts)
         mutable.value = (mutable.value.filterNot { f -> f.components.any { c -> parts.any { it.id == c.id } } } +
             UserFile(safeName(parts), parts)).sortedBy { it.fileName }
         LibraryRevision.bump()
         return parts
+    }
+
+    /** Imports a component file; returns the new parts or throws an error with a readable message. */
+    suspend fun import(uri: Uri): List<Component> = store(readText(context, uri))
+
+    /** Saves a part made in the part editor. */
+    suspend fun save(spec: PartSpec): List<Component> = store(withContext(Dispatchers.Default) { PartBuilder.json(spec) })
+
+    /**
+     * Imports KiCad files: every symbol of [symbols] (a `.kicad_sym` file) and, when given, the footprint [footprint]
+     * (a `.kicad_mod` file) for the first symbol. With only a footprint a part with numbered pins is made.
+     */
+    suspend fun importKiCad(symbols: Uri?, footprint: Uri?): List<Component> {
+        val fpText = footprint?.let { readText(context, it) }
+        val symText = symbols?.let { readText(context, it) }
+        val texts = withContext(Dispatchers.Default) {
+            val fp = fpText?.let { KiCadImport.footprint(it) }
+            if (symText != null) {
+                val defs = KiCadImport.symbols(symText)
+                require(defs.isNotEmpty()) { "No symbols with pins found" }
+                defs.mapIndexed { i, d -> PartBuilder.json(d, if (i == 0) fp else null) }.also { list ->
+                    // Validate the symbol against its footprint before anything is stored.
+                    if (fp != null) KiCadImport.component(defs[0], fp)
+                    require(list.isNotEmpty())
+                }
+            } else {
+                requireNotNull(fp) { "Choose a symbol or a footprint file" }
+                val spec = PartSpec(fp.name, "U", "KiCad", fp.name, PartBuilder.defaultPins(PadPattern.Custom(fp.pads)), PadPattern.Custom(fp.pads),
+                    fp.bodyWidth, fp.bodyDepth, fp.bodyHeight)
+                listOf(PartBuilder.json(spec))
+            }
+        }
+        return texts.flatMap { store(it) }
     }
 
     /** Removes a file and its parts. */

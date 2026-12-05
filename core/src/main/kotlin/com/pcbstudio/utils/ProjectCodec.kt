@@ -25,7 +25,9 @@ object ProjectCodec {
         d.traces.forEach { line("TRACE", it.segment.a.x, it.segment.a.y, it.segment.b.x, it.segment.b.y, it.width, it.layer, it.net, it.color ?: "-") }
         d.vias.forEach { line("VIA", it.center.x, it.center.y, it.diameter, it.drill, it.net, it.fromLayer, it.toLayer) }
         d.netRules.filterValues { !it.isDefault }.forEach { (net, r) -> line("NETRULE", net, r.width ?: "-", r.clearance ?: "-") }
-        d.pours.forEach { line("POUR", it.layer, it.net, it.clearance ?: "-") }
+        d.pours.forEach { line("POUR", it.layer, it.net, it.clearance ?: "-", if (it.thermal) 1 else 0) }
+        d.prices.forEach { (id, v) -> line("PRICE", id, v) }
+        d.holes.forEach { line("HOLE", it.center.x, it.center.y, it.drill, it.ring) }
         line("STACK", d.stackup.thickness, d.stackup.copperOz)
     }
 
@@ -47,6 +49,8 @@ object ProjectCodec {
         var stackup = Stackup()
         var outline = emptyList<Point>()
         var traceColor: Int? = null
+        val holes = mutableListOf<Hole>()
+        val prices = LinkedHashMap<String, Double>()
         for (raw in lines.drop(1)) {
             val f = raw.split('\t').map(::unesc)
             fun d(i: Int): Double = f[i].toDouble().also { require(it.isFinite()) { "Bad number" } }
@@ -74,7 +78,9 @@ object ProjectCodec {
                     "NETRULE" -> netRules[f[1]] = NetRule(
                         f.getOrNull(2)?.toDoubleOrNull()?.takeIf { it in 0.05..10.0 },
                         f.getOrNull(3)?.toDoubleOrNull()?.takeIf { it in 0.05..5.0 })
-                    "POUR" -> pours += Pour(f[1].toInt(), f[2], f.getOrNull(3)?.toDoubleOrNull()?.takeIf { it in 0.05..5.0 })
+                    "POUR" -> pours += Pour(f[1].toInt(), f[2], f.getOrNull(3)?.toDoubleOrNull()?.takeIf { it in 0.05..5.0 }, f.getOrNull(4) == "1")
+                    "PRICE" -> prices[f[1]] = d(2).also { require(it in 0.0..1e6) { "Bad price" } }
+                    "HOLE" -> holes += Hole(p(1), d(3).also { require(it in 0.2..20.0) { "Bad drill" } }, d(4).also { require(it in 0.0..40.0) { "Bad ring" } })
                     "STACK" -> stackup = Stackup(d(1).coerceIn(0.4, 4.0), d(2).coerceIn(0.25, 4.0))
                     else -> throw IllegalArgumentException("Unknown record ${f[0]}")
                 }
@@ -83,6 +89,6 @@ object ProjectCodec {
             }
         }
         return Design(Schematic(parts, wires, labels), layout, traces, vias, width, height, layers,
-            netRules, pours.filter { it.layer in 0 until maxOf(2, layers) }, stackup, outline, traceColor)
+            netRules, pours.filter { it.layer in 0 until maxOf(2, layers) }, stackup, outline, traceColor, holes, prices)
     }
 }

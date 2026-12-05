@@ -57,6 +57,9 @@ fun TraceStyleBar(
     onColor: (Int?) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
+    lengthMm: Double = 0.0,
+    onTune: () -> Unit = {},
+    onPartner: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier.fillMaxWidth().padding(8.dp), shape = MaterialTheme.shapes.large, tonalElevation = 6.dp, shadowElevation = 6.dp) {
@@ -75,6 +78,11 @@ fun TraceStyleBar(
                 TraceWidths.forEach { w ->
                     FilterChip(kotlin.math.abs(trace.width - w) < 1e-6, { onWidth(w) }, { Text("$w") })
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.net_length, String.format(java.util.Locale.US, "%.2f", lengthMm)), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                androidx.compose.material3.OutlinedButton(onTune) { Text(stringResource(R.string.tune_length)) }
+                androidx.compose.material3.OutlinedButton(onPartner) { Text(stringResource(R.string.diff_partner)) }
             }
             Text(stringResource(R.string.trace_color), style = MaterialTheme.typography.labelMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

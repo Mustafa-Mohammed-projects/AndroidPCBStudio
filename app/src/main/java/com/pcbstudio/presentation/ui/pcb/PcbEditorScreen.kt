@@ -16,7 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.pcbstudio.domain.model.Hole
+import com.pcbstudio.domain.usecase.AdvancedRouting
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -88,6 +95,10 @@ fun PcbEditorScreen(
     var wholeNet by remember { mutableStateOf(false) }
     var dragVertex by remember { mutableIntStateOf(-1) }
     var outlineDraft by remember { mutableStateOf<List<Point>?>(null) }
+    var shove by rememberSaveable { mutableStateOf(false) }
+    var holePreset by rememberSaveable { mutableIntStateOf(2) }
+    var holePlated by rememberSaveable { mutableStateOf(false) }
+    var tuning by remember { mutableStateOf(false) }
     var traceFrom by remember { mutableStateOf<Point?>(null) }
     var traceTo by remember { mutableStateOf<Point?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -117,9 +128,15 @@ fun PcbEditorScreen(
     val noNet = stringResource(R.string.err_no_net); val shortMsg = stringResource(R.string.err_short)
     val wrongLayer = stringResource(R.string.err_wrong_layer); val singleSided = stringResource(R.string.err_single_sided)
     val tooShort = stringResource(R.string.err_too_short); val clearanceWarn = stringResource(R.string.warn_clearance)
+    val badHole = stringResource(R.string.err_bad_hole); val badSize = stringResource(R.string.err_bad_size)
+    val noRoom = stringResource(R.string.err_no_room); val alreadyLong = stringResource(R.string.err_already_long)
+    val notChain = stringResource(R.string.err_not_chain); val shoveBlocked = stringResource(R.string.err_shove_blocked)
     fun describe(code: String?, warning: String?): String? = when (code) {
         RoutingUseCases.NO_NET -> noNet; RoutingUseCases.SHORT -> shortMsg; RoutingUseCases.WRONG_LAYER -> wrongLayer
         RoutingUseCases.SINGLE_SIDED -> singleSided; RoutingUseCases.TOO_SHORT -> tooShort
+        RoutingUseCases.BAD_HOLE -> badHole; RoutingUseCases.BAD_SIZE -> badSize
+        RoutingUseCases.NO_ROOM -> noRoom; RoutingUseCases.ALREADY_LONG -> alreadyLong
+        RoutingUseCases.NOT_A_CHAIN -> notChain; RoutingUseCases.SHOVE_BLOCKED -> shoveBlocked
         else -> if (warning == "clearance") clearanceWarn else null
     }
     val badOutline = stringResource(R.string.err_bad_outline)
@@ -169,6 +186,17 @@ fun PcbEditorScreen(
             if (tool == PcbTool.TRACE || tool == PcbTool.VIA) usableLayers.forEach { l ->
                 FilterChip(layer == l, { activeLayer = l }, { Text(layerName(l)) })
             }
+            if (tool == PcbTool.TRACE) FilterChip(shove, { shove = !shove }, { Text(stringResource(R.string.shove)) })
+            if (tool == PcbTool.HOLE) {
+                Hole.PRESETS.forEachIndexed { i, (label, _) -> FilterChip(holePreset == i, { holePreset = i }, { Text(label) }) }
+                FilterChip(holePlated, { holePlated = !holePlated }, { Text(stringResource(R.string.hole_plated)) })
+                Button({
+                    val d = Hole.PRESETS[holePreset].second
+                    val r = RoutingUseCases.cornerHoles(design, d, if (holePlated) d + 2.8 else 0.0)
+                    notice = describe(r.error, r.warning)
+                    if (r.ok) onEdit { r.design }
+                }) { Text(stringResource(R.string.hole_corners)) }
+            }
         }
         if (tool == PcbTool.SHAPE) {
             Text(stringResource(R.string.shape_hint), Modifier.padding(horizontal = 16.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall,
@@ -197,6 +225,16 @@ fun PcbEditorScreen(
                         }
                         PcbTool.ERASE -> onEdit { RoutingUseCases.deleteAt(it, raw) }
                         PcbTool.TRACE -> Unit
+                        PcbTool.HOLE -> {
+                            val existing = RoutingUseCases.holeAt(design, raw)
+                            if (existing >= 0) onEdit { RoutingUseCases.removeHole(it, existing) }
+                            else {
+                                val d = Hole.PRESETS[holePreset].second
+                                val r = RoutingUseCases.addHole(design, snap(raw, GridSize.G0635), d, if (holePlated) d + 2.8 else 0.0)
+                                notice = describe(r.error, r.warning)
+                                if (r.ok) onEdit { r.design }
+                            }
+                        }
                     }
                 },
                 onDragStart = { raw ->
@@ -235,7 +273,7 @@ fun PcbEditorScreen(
                         PcbTool.TRACE -> {
                             val a = traceFrom; val b = traceTo
                             if (a != null && b != null) {
-                                val r = RoutingUseCases.addTrace(design, a, b, layer)
+                                val r = if (shove) AdvancedRouting.addTraceShove(design, a, b, layer) else RoutingUseCases.addTrace(design, a, b, layer)
                                 notice = describe(r.error, r.warning)
                                 if (r.ok) onEdit { r.design }
                             }
@@ -284,7 +322,37 @@ fun PcbEditorScreen(
                     onColor = { c -> onEdit { RoutingUseCases.styleTrace(it, idx, color = c, clearColor = c == null, wholeNet = wholeNet).design } },
                     onDelete = { onEdit { d -> d.copy(traces = d.traces.filterIndexed { i, _ -> i != idx }) }; selectedTrace = -1 },
                     onClose = { selectedTrace = -1 },
+                    lengthMm = AdvancedRouting.netLength(design, styled.net),
+                    onTune = { tuning = true },
+                    onPartner = {
+                        val r = AdvancedRouting.addPartner(design, styled.net, partnerName(design, styled.net), styled.layer)
+                        notice = describe(r.error, r.warning)
+                        if (r.ok) onEdit { r.design }
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            if (tuning) styled?.let { t ->
+                var target by remember(t.net) { mutableStateOf(String.format(java.util.Locale.US, "%.1f", AdvancedRouting.netLength(design, t.net) + 5)) }
+                AlertDialog(
+                    onDismissRequest = { tuning = false },
+                    title = { Text(stringResource(R.string.tune_length) + " · " + t.net) },
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.net_length, String.format(java.util.Locale.US, "%.2f", AdvancedRouting.netLength(design, t.net))))
+                            OutlinedTextField(target, { target = it }, Modifier.padding(top = 8.dp), singleLine = true,
+                                label = { Text(stringResource(R.string.target_mm)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        }
+                    },
+                    confirmButton = {
+                        TextButton({
+                            val r = AdvancedRouting.tuneLength(design, t.net, target.replace(',', '.').toDoubleOrNull() ?: Double.NaN)
+                            notice = describe(r.error, r.warning)
+                            if (r.ok) { onEdit { r.design }; selectedTrace = -1 }
+                            tuning = false
+                        }) { Text(stringResource(R.string.apply)) }
+                    },
+                    dismissButton = { TextButton({ tuning = false }) { Text(stringResource(R.string.cancel)) } },
                 )
             }
             notice?.let {
@@ -339,9 +407,22 @@ fun PcbEditorScreen(
 
 /** Tools of the PCB tab. */
 private enum class PcbTool(val label: Int) {
-    MOVE(R.string.tool_move), TRACE(R.string.tool_trace), VIA(R.string.tool_via), ERASE(R.string.tool_erase), SHAPE(R.string.tool_shape),
+    MOVE(R.string.tool_move), TRACE(R.string.tool_trace), VIA(R.string.tool_via), ERASE(R.string.tool_erase), SHAPE(R.string.tool_shape), HOLE(R.string.tool_hole),
 }
 
 /** Footprint whose centre is nearest to [p] (within 9 mm), or null. */
 private fun nearestRef(design: Design, p: Point): String? =
     design.layout.entries.minByOrNull { it.value.at.distanceTo(p) }?.takeIf { it.value.at.distanceTo(p) < 9.0 }?.key
+
+/** Name for a differential partner: P becomes N, + becomes -, otherwise "<net>_B" (made unique). */
+private fun partnerName(design: Design, net: String): String {
+    val base = when {
+        net.endsWith("+") -> net.dropLast(1) + "-"
+        net.endsWith("P") && net.length > 1 -> net.dropLast(1) + "N"
+        net.endsWith("_P") -> net.dropLast(2) + "_N"
+        else -> net + "_B"
+    }
+    var name = base; var i = 2
+    while (design.traces.any { it.net == name }) name = base + i++
+    return name
+}

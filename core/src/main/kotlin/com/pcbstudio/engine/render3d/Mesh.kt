@@ -1,5 +1,6 @@
 package com.pcbstudio.engine.render3d
 
+import com.pcbstudio.engine.pour.PourGeometry
 import com.pcbstudio.domain.model.*
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -138,9 +139,14 @@ object MeshFactory {
                 for (p in board.pads.filter { pour.clears(it.net) && it.isOn(layer) }) out += disc(p.center, p.radius + clr, gap, up, maskRgb, 20)
                 for (vi in board.vias.filter { pour.clears(it.net) && it.isOn(layer) }) out += disc(vi.center, vi.diameter / 2 + clr, gap, up, maskRgb, 20)
                 for (t in board.traces.filter { pour.clears(it.net) && it.layer == layer }) out += stroke(t.segment, t.width + 2 * clr, gap, up, maskRgb)
+                for (b in PourGeometry.islands(board, pour)) out += plate(b.corners, gap, up, maskRgb)
+                for (th in PourGeometry.thermals(board, pour)) {
+                    out += disc(th.center, th.clearRadius, gap, up, maskRgb, 20)
+                    for (s in th.spokes) out += stroke(s, th.spokeWidth, level(layer, 0.025), up, defaultTrace)
+                }
             }
             for (t in board.traces.filter { it.layer == layer }) out += stroke(t.segment, t.width, level(layer, 0.035), up, t.color ?: defaultTrace)
-            for (p in board.pads.filter { it.isOn(layer) }) out += disc(p.center, p.diameter / 2, level(layer, 0.045), up, padRgb)
+            for (p in board.pads.filter { it.isOn(layer) && !it.npth }) out += disc(p.center, p.diameter / 2, level(layer, 0.045), up, padRgb)
         }
         val hole = 0x101012
         board.pads.filter { it.isThroughHole }.forEach { p ->

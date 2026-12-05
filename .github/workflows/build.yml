@@ -36,11 +36,36 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      HAS_KEY: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      # With the four signing secrets set (see CONTRIBUTING.md) the release APK is signed with your key.
+      - name: Signed release APK
+        if: env.HAS_KEY == 'true'
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          SIGNING_KEYSTORE_PATH="$RUNNER_TEMP/release.jks" ./gradlew :app:assembleRelease
+          mkdir -p dist && cp app/build/outputs/apk/release/*.apk dist/
+          echo "kind=signed" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
+        if: env.HAS_KEY != 'true'
         with:
           name: debug-apk
-      # A debug-signed pre-release. Add your own signing key (as secrets) before a stable release.
-      - run: gh release create "$GITHUB_REF_NAME" ./*.apk --repo "$GITHUB_REPOSITORY" --prerelease --generate-notes
+          path: dist
+      - name: Publish
+        run: |
+          flags="--generate-notes"
+          if [ "$HAS_KEY" != "true" ]; then flags="$flags --prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" dist/*.apk --repo "$GITHUB_REPOSITORY" $flags
         env:
           GH_TOKEN: ${{ github.token }}

@@ -3,7 +3,7 @@ package com.pcbstudio.engine.drc
 import com.pcbstudio.domain.model.*
 
 /** Kind of design rule violation. */
-enum class ViolationType { SHORT, CLEARANCE, TRACE_WIDTH, DRILL, ANNULAR_RING, EDGE, UNCONNECTED }
+enum class ViolationType { SHORT, CLEARANCE, TRACE_WIDTH, DRILL, ANNULAR_RING, EDGE, UNCONNECTED, HOLE_SPACING, SILK }
 
 /** One DRC finding located at [at]. */
 data class Violation(val type: ViolationType, val message: String, val at: Point)
@@ -73,7 +73,7 @@ val manufacturingRule = DrcRule { board ->
     board.traces.filter { it.width < r.minTraceWidth - 1e-9 }.forEach {
         out += Violation(ViolationType.TRACE_WIDTH, "trace ${it.net} too narrow", it.segment.a)
     }
-    val holes = board.pads.filter { it.isThroughHole }.map { Triple(it.center, it.drill, it.diameter) } +
+    val holes = board.pads.filter { it.isThroughHole && !it.npth }.map { Triple(it.center, it.drill, it.diameter) } +
         board.vias.map { Triple(it.center, it.drill, it.diameter) }
     for ((at, drill, diameter) in holes) {
         if (drill < r.minDrill - 1e-9) out += Violation(ViolationType.DRILL, "drill too small", at)
@@ -92,6 +92,17 @@ val edgeRule = DrcRule { board ->
             m < board.rules.edgeClearance - 1e-6
         }
     }.map { Violation(ViolationType.EDGE, "${it.label} too close to board edge", it.shape.a) }
+}
+
+/** Drilled holes (pads, vias, mounting holes) need at least 0.25 mm of material between them. */
+val holeSpacingRule = DrcRule { board ->
+    val holes = board.pads.filter { it.isThroughHole }.map { it.center to it.drill } + board.vias.map { it.center to it.drill }
+    val out = mutableListOf<Violation>()
+    for (i in holes.indices) for (j in i + 1 until holes.size) {
+        val wall = holes[i].first.distanceTo(holes[j].first) - (holes[i].second + holes[j].second) / 2
+        if (wall < 0.25 - 1e-6) out += Violation(ViolationType.HOLE_SPACING, "holes too close: %.3f mm of material".format(java.util.Locale.US, wall), holes[i].first)
+    }
+    out
 }
 
 /** Every pad of a net must be joined by touching same-net copper (union-find). */
@@ -118,7 +129,7 @@ val connectivityRule = DrcRule { board ->
 
 /** Runs a set of rules over a board. */
 class DesignRuleChecker(
-    private val rules: List<DrcRule> = listOf(clearanceRule, manufacturingRule, edgeRule, connectivityRule),
+    private val rules: List<DrcRule> = listOf(clearanceRule, manufacturingRule, edgeRule, connectivityRule, holeSpacingRule),
 ) {
     /** Returns every violation found. */
     fun check(board: Board): List<Violation> = rules.flatMap { it.check(board) }

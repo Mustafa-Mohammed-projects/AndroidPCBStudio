@@ -178,34 +178,43 @@ object ComponentLibrary : ComponentProvider {
         // Transistors. TO-92 pin order differs between makers and prefixes.
         val to92 = f.TO92
         val to220 = f.TO220
-        for (n in listOf("BC547", "BC337")) out += part(n, TRANSISTOR, to92, 0x111111, listOf("C", "B", "E"), NPN)
-        for (n in listOf("BC557", "BC327")) out += part(n, TRANSISTOR, to92, 0x111111, listOf("C", "B", "E"), PNP)
-        for (n in listOf("2N3904", "PN2222A", "2N2222", "S8050")) out += part(n, TRANSISTOR, to92, 0x111111, listOf("E", "B", "C"), NPN)
-        for (n in listOf("2N3906", "2N2907", "S8550")) out += part(n, TRANSISTOR, to92, 0x111111, listOf("E", "B", "C"), PNP)
-        out += part("BC847", TRANSISTOR, f.SOT23, 0x111111, listOf("B", "E", "C"), NPN)
-        out += part("BC857", TRANSISTOR, f.SOT23, 0x111111, listOf("B", "E", "C"), PNP)
-        out += part("2N7000", TRANSISTOR, to92, 0x111111, listOf("S", "G", "D"), NMOS)
-        out += part("2N7002", TRANSISTOR, f.SOT23, 0x111111, listOf("G", "S", "D"), NMOS)
-        for (n in listOf("IRF540N", "IRFZ44N", "IRLZ44N", "IRF3205", "IRF630")) out += part(n, TRANSISTOR, to220, 0x1C1C1C, listOf("G", "D", "S"), NMOS)
-        out += part("IRF9540N", TRANSISTOR, to220, 0x1C1C1C, listOf("G", "D", "S"), PMOS)
-        for (n in listOf("TIP120", "TIP122", "TIP31C", "TIP41C")) out += part(n, TRANSISTOR, to220, 0x1C1C1C, listOf("B", "C", "E"), NPN)
-        for (n in listOf("TIP32C", "TIP42C")) out += part(n, TRANSISTOR, to220, 0x1C1C1C, listOf("B", "C", "E"), PNP)
+        // Simulation models are typical textbook values (IS, BF); datasheet curves differ.
+        fun npn(bf: Int) = "Q {C} {B} {E} NPN BF=$bf"
+        fun pnp(bf: Int) = "Q {C} {B} {E} PNP BF=$bf"
+        for (n in listOf("BC547", "BC337")) out += part(n, TRANSISTOR, to92, 0x111111, listOf("C", "B", "E"), NPN, spice = npn(300))
+        for (n in listOf("BC557", "BC327")) out += part(n, TRANSISTOR, to92, 0x111111, listOf("C", "B", "E"), PNP, spice = pnp(250))
+        for (n in listOf("2N3904", "PN2222A", "2N2222", "S8050")) out += part(n, TRANSISTOR, to92, 0x111111, listOf("E", "B", "C"), NPN, spice = npn(200))
+        for (n in listOf("2N3906", "2N2907", "S8550")) out += part(n, TRANSISTOR, to92, 0x111111, listOf("E", "B", "C"), PNP, spice = pnp(150))
+        out += part("BC847", TRANSISTOR, f.SOT23, 0x111111, listOf("B", "E", "C"), NPN, spice = npn(300))
+        out += part("BC857", TRANSISTOR, f.SOT23, 0x111111, listOf("B", "E", "C"), PNP, spice = pnp(250))
+        out += part("2N7000", TRANSISTOR, to92, 0x111111, listOf("S", "G", "D"), NMOS, spice = "M {D} {G} {S} NMOS VTH=2.1 KP=0.07")
+        out += part("2N7002", TRANSISTOR, f.SOT23, 0x111111, listOf("G", "S", "D"), NMOS, spice = "M {D} {G} {S} NMOS VTH=2.1 KP=0.07")
+        for (n in listOf("IRF540N", "IRFZ44N", "IRF3205", "IRF630")) out += part(n, TRANSISTOR, to220, 0x1C1C1C, listOf("G", "D", "S"), NMOS, spice = "M {D} {G} {S} NMOS VTH=3.5 KP=1.5")
+        out += part("IRLZ44N", TRANSISTOR, to220, 0x1C1C1C, listOf("G", "D", "S"), NMOS, spice = "M {D} {G} {S} NMOS VTH=1.8 KP=3")
+        out += part("IRF9540N", TRANSISTOR, to220, 0x1C1C1C, listOf("G", "D", "S"), PMOS, spice = "M {D} {G} {S} PMOS VTH=3.5 KP=1")
+        for (n in listOf("TIP120", "TIP122")) out += part(n, TRANSISTOR, to220, 0x1C1C1C, listOf("B", "C", "E"), NPN, spice = "Q {C} {B} {E} NPN BF=1000")
+        for (n in listOf("TIP31C", "TIP41C")) out += part(n, TRANSISTOR, to220, 0x1C1C1C, listOf("B", "C", "E"), NPN, spice = npn(60))
+        for (n in listOf("TIP32C", "TIP42C")) out += part(n, TRANSISTOR, to220, 0x1C1C1C, listOf("B", "C", "E"), PNP, spice = pnp(60))
         out += part("BT136 Triac", TRANSISTOR, to220, 0x1C1C1C, listOf("MT1", "MT2", "G"))
 
         // ICs.
-        fun ic(name: String, fp: Footprint, pins: String? = null, kind: SymbolKind = BOX, layout: Layout? = null, category: Category = IC) {
-            out += part(name, category, fp, 0x151515, pins?.split(" "), kind, layout)
+        fun ic(name: String, fp: Footprint, pins: String? = null, kind: SymbolKind = BOX, layout: Layout? = null, category: Category = IC, spice: String? = null) {
+            out += part(name, category, fp, 0x151515, pins?.split(" "), kind, layout, spice = spice)
         }
         val reg = Layout(left = listOf("IN"), right = listOf("OUT"), bottom = listOf("GND", "ADJ"))
         ic("NE555", f.dip(8), "GND TRIG OUT RESET CTRL THRES DISCH VCC", layout = Layout(listOf("TRIG", "THRES", "CTRL"), listOf("OUT", "DISCH"), listOf("VCC", "RESET"), listOf("GND")))
         ic("NE555D", f.soic(8), "GND TRIG OUT RESET CTRL THRES DISCH VCC", layout = Layout(listOf("TRIG", "THRES", "CTRL"), listOf("OUT", "DISCH"), listOf("VCC", "RESET"), listOf("GND")))
         ic("NE556", f.dip(14), "DIS1 THR1 CTL1 RST1 OUT1 TRG1 GND TRG2 OUT2 RST2 CTL2 THR2 DIS2 VCC")
-        ic("LM741", f.dip(8), "OFS1 IN- IN+ V- OFS2 OUT V+ NC", OPAMP)
-        ic("TL071", f.dip(8), "OFS1 IN- IN+ V- OFS2 OUT V+ NC", OPAMP)
-        for (n in listOf("TL072", "TL082", "NE5532", "LM833")) ic(n, f.dip(8), "OUT1 IN1- IN1+ V- IN2+ IN2- OUT2 V+")
+        ic("LM741", f.dip(8), "OFS1 IN- IN+ V- OFS2 OUT V+ NC", OPAMP, spice = "X {OUT} {IN+} {IN-} {V+} {V-} GBW=1meg")
+        ic("TL071", f.dip(8), "OFS1 IN- IN+ V- OFS2 OUT V+ NC", OPAMP, spice = "X {OUT} {IN+} {IN-} {V+} {V-} GBW=3meg HEAD=1.5")
+        for (n in listOf("TL072", "TL082", "NE5532", "LM833")) ic(n, f.dip(8), "OUT1 IN1- IN1+ V- IN2+ IN2- OUT2 V+",
+            spice = "X {OUT1} {IN1+} {IN1-} {V+} {V-} GBW=3meg ; X {OUT2} {IN2+} {IN2-} {V+} {V-} GBW=3meg")
         ic("LM386", f.dip(8), "GAIN IN- IN+ GND OUT VS BYPASS GAIN8")
-        ic("LM358", f.dip(8), "OUT1 IN1- IN1+ GND IN2+ IN2- OUT2 VCC")
-        ic("LM324", f.dip(14), "OUT1 IN1- IN1+ VCC IN2+ IN2- OUT2 OUT3 IN3- IN3+ GND IN4+ IN4- OUT4")
+        ic("LM358", f.dip(8), "OUT1 IN1- IN1+ GND IN2+ IN2- OUT2 VCC",
+            spice = "X {OUT1} {IN1+} {IN1-} {VCC} {GND} GBW=1meg HEAD=1.5 ; X {OUT2} {IN2+} {IN2-} {VCC} {GND} GBW=1meg HEAD=1.5")
+        ic("LM324", f.dip(14), "OUT1 IN1- IN1+ VCC IN2+ IN2- OUT2 OUT3 IN3- IN3+ GND IN4+ IN4- OUT4",
+            spice = listOf("1" to "OUT1 IN1+ IN1-", "2" to "OUT2 IN2+ IN2-", "3" to "OUT3 IN3+ IN3-", "4" to "OUT4 IN4+ IN4-")
+                .joinToString(" ; ") { (_, p) -> p.split(" ").let { "X {${it[0]}} {${it[1]}} {${it[2]}} {VCC} {GND} GBW=1meg HEAD=1.5" } })
         ic("LM393", f.dip(8), "OUT1 IN1- IN1+ GND IN2+ IN2- OUT2 VCC")
         ic("LM339", f.dip(14), "OUT2 OUT1 VCC IN1- IN1+ IN2- IN2+ IN3- IN3+ IN4- IN4+ GND OUT4 OUT3")
         val quad = "1A 1B 1Y 2A 2B 2Y GND 3Y 3A 3B 4Y 4A 4B VCC"

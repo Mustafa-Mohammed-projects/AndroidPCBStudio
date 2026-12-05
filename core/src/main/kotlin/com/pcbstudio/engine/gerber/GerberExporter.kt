@@ -1,13 +1,14 @@
 package com.pcbstudio.engine.gerber
 
 import com.pcbstudio.domain.model.*
+import com.pcbstudio.engine.pour.PourGeometry
 import java.util.Locale
 import kotlin.math.roundToLong
 
 /**
  * Exports RS-274X (format 4.6, millimetres) and Excellon drill files: copper (with pours), solder mask, paste,
  * silkscreen, board outline, drills and a stack-up note.
- * Pours are written as a dark region with clear-polarity gaps; islands are not removed and there is no thermal relief.
+ * Pours are written as a dark region with clear-polarity gaps; islands are removed and thermal relief is optional.
  * Silkscreen outlines skip pad areas, but text is not clipped. Always inspect the output in a Gerber viewer
  * before ordering boards.
  */
@@ -33,8 +34,11 @@ class GerberExporter {
         files["$name-stackup.txt"] = stackup(board)
         val through = board.vias.filter { it.type(board.copperLayers) == ViaType.THROUGH }
         files["$name-PTH.drl"] = drill(
-            board.pads.filter { it.isThroughHole }.map { it.drill to it.center } + through.map { it.drill to it.center },
+            board.pads.filter { it.isThroughHole && !it.npth }.map { it.drill to it.center } + through.map { it.drill to it.center },
         )
+        board.pads.filter { it.npth }.takeIf { it.isNotEmpty() }?.let { holes ->
+            files["$name-NPTH.drl"] = drill(holes.map { it.drill to it.center })
+        }
         // Blind and buried vias need one drill file per layer pair.
         (board.vias - through.toSet()).groupBy { it.fromLayer to it.toLayer }.forEach { (pair, vias) ->
             files["$name-via-L${pair.first + 1}-L${pair.second + 1}.drl"] = drill(vias.map { it.drill to it.center })
@@ -73,7 +77,7 @@ class GerberExporter {
                 appendLine("${xy(it.segment.a)}D02*")
                 appendLine("${xy(it.segment.b)}D01*")
             }
-            val flashes = board.pads.filter { it.isOn(layer) }.map { (padSpec(it.shape, it.diameter)) to it.center } +
+            val flashes = board.pads.filter { it.isOn(layer) && !it.npth }.map { (padSpec(it.shape, it.diameter)) to it.center } +
                 board.vias.filter { it.isOn(layer) }.map { ("C," + mm(it.diameter)) to it.center }
             flashes.forEach { (spec, c) ->
                 appendLine("D${ap.code(spec)}*")
@@ -111,7 +115,23 @@ class GerberExporter {
             appendLine("${xy(t.segment.a)}D02*")
             appendLine("${xy(t.segment.b)}D01*")
         }
+        for (b in PourGeometry.islands(board, pour)) {
+            appendLine("G36*")
+            appendLine("${xy(b.corners[0])}D02*")
+            (b.corners.drop(1) + b.corners[0]).forEach { appendLine("${xy(it)}D01*") }
+            appendLine("G37*")
+        }
+        val thermals = PourGeometry.thermals(board, pour)
+        for (th in thermals) {
+            appendLine("D${ap.code("C," + mm(2 * th.clearRadius))}*")
+            appendLine("${xy(th.center)}D03*")
+        }
         appendLine("%LPD*%")
+        for (th in thermals) for (s in th.spokes) {
+            appendLine("D${ap.code("C," + mm(th.spokeWidth))}*")
+            appendLine("${xy(s.a)}D02*")
+            appendLine("${xy(s.b)}D01*")
+        }
     }
 
     /** SMD pad openings for the stencil, on one side. Through-hole pads get no paste. */
@@ -208,7 +228,7 @@ class GerberExporter {
         val ap = Apertures()
         // SMD pads are only opened on their own side. Vias stay tented.
         val body = buildString {
-            board.pads.filter { it.isOn(layer) }.forEach {
+            board.pads.filter { it.isOn(layer) && !it.npth }.forEach {
                 appendLine("D${ap.code(padSpec(it.shape, it.diameter + 2 * expansion))}*")
                 appendLine("${xy(it.center)}D03*")
             }

@@ -6,6 +6,7 @@ import com.pcbstudio.domain.model.BodyShape
 import com.pcbstudio.domain.model.Category
 import com.pcbstudio.domain.model.PadShape
 import com.pcbstudio.domain.model.Point
+import com.pcbstudio.engine.pour.PourGeometry
 import com.pcbstudio.engine.drc.Ratsnest
 import com.pcbstudio.engine.gerber.Placement
 import kotlin.math.max
@@ -64,6 +65,11 @@ object PcbScene {
                 for (p in board.pads.filter { pour.clears(it.net) && it.isOn(layer) }) out += CircleShape(p.center, p.radius + clr, gap, null, 0.0)
                 for (v in board.vias.filter { pour.clears(it.net) && it.isOn(layer) }) out += CircleShape(v.center, v.diameter / 2 + clr, gap, null, 0.0)
                 for (t in board.traces.filter { pour.clears(it.net) && it.layer == layer }) out += LineShape(t.segment.a, t.segment.b, t.width + 2 * clr, gap)
+                for (b in PourGeometry.islands(board, pour)) out += PolyShape(b.corners, true, gap, null, 0.0)
+                for (th in PourGeometry.thermals(board, pour)) {
+                    out += CircleShape(th.center, th.clearRadius, gap, null, 0.0)
+                    for (s in th.spokes) out += LineShape(s.a, s.b, th.spokeWidth, base)
+                }
             }
             for (t in board.traces.filter { it.layer == layer }) {
                 if (real && layer == 0) out += LineShape(t.segment.a, t.segment.b, t.width + 0.14, c(0x000000, 70))
@@ -80,6 +86,10 @@ object PcbScene {
         for (p in board.pads) {
             if (!p.isThroughHole && ((p.layer == 0 && !style.showTop) || (p.layer != 0 && !style.showBottom))) continue
             val half = p.diameter / 2
+            if (p.npth) {
+                out += CircleShape(p.center, half, c(0x15171A), c(mix(finish.base, 0, 0.5), 160), 0.08)
+                continue
+            }
             if (p.shape == PadShape.RECT) {
                 out += PolyShape(roundedRect(p.center.x - half, p.center.y - half, p.diameter, p.diameter, p.diameter * 0.14, 3), true, c(finish.base), c(mix(finish.base, 0, 0.35)), 0.05)
                 out += PolyShape(roundedRect(p.center.x - half * 0.72, p.center.y - half * 0.72, p.diameter * 0.5, p.diameter * 0.5, p.diameter * 0.08, 2), true, c(finish.light, 120), null, 0.0)

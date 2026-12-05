@@ -66,15 +66,18 @@ object SpiceNetlist {
             if (comp.powerNet != null) continue
             val model = comp.spiceModel
             if (model == null) { skipped += "${part.ref} (${comp.value})"; continue }
-            val tokens = model.split(' ').filter { it.isNotBlank() }.map { tok ->
-                if (tok.startsWith("{") && tok.endsWith("}")) {
-                    val id = tok.substring(1, tok.length - 1)
-                    val pin = comp.symbol.pins.firstOrNull { it.number == id } ?: comp.symbol.pins.firstOrNull { it.name == id }
-                    pin?.let { node("${part.ref}.${it.number}") } ?: "?"
-                } else tok
+            // A model may hold several statements separated by ";" (a dual op-amp, for example).
+            for (statement in model.split(';').filter { it.isNotBlank() }) {
+                val tokens = statement.split(' ').filter { it.isNotBlank() }.map { tok ->
+                    if (tok.startsWith("{") && tok.endsWith("}")) {
+                        val id = tok.substring(1, tok.length - 1)
+                        val pin = comp.symbol.pins.firstOrNull { it.number == id } ?: comp.symbol.pins.firstOrNull { it.name == id }
+                        pin?.let { node("${part.ref}.${it.number}") } ?: "?"
+                    } else tok
+                }
+                if (tokens.contains("?")) { problems += "${part.ref}: pin not found"; continue }
+                raws += Raw(part.ref, tokens)
             }
-            if (tokens.contains("?")) { problems += "${part.ref}: pin not found"; continue }
-            raws += Raw(part.ref, tokens)
         }
 
         val elements = ArrayList<Element>()
@@ -88,6 +91,19 @@ object SpiceNetlist {
                     "D" -> {
                         fun opt(k: String) = t.drop(3).firstOrNull { it.startsWith("$k=") }?.substringAfter('=')?.let(::parseValue)
                         elements += Element.Diode(t[1], t[2], opt("IS") ?: 1e-14, opt("N") ?: 1.0)
+                    }
+                    "Q" -> {
+                        fun opt(k: String) = t.drop(5).firstOrNull { it.startsWith("$k=") }?.substringAfter('=')?.let(::parseValue)
+                        elements += Element.Bjt(t[1], t[2], t[3], t[4].equals("PNP", true), opt("IS") ?: 1e-14, opt("BF") ?: 200.0, opt("BR") ?: 2.0)
+                    }
+                    "M" -> {
+                        fun opt(k: String) = t.drop(5).firstOrNull { it.startsWith("$k=") }?.substringAfter('=')?.let(::parseValue)
+                        elements += Element.Mosfet(t[1], t[2], t[3], t[4].equals("PMOS", true), abs(opt("VTH") ?: 2.0), opt("KP") ?: 0.1, opt("LAMBDA") ?: 0.0)
+                    }
+                    "X" -> {
+                        fun opt(k: String) = t.drop(6).firstOrNull { it.startsWith("$k=") }?.substringAfter('=')?.let(::parseValue)
+                        // X out in+ in- v+ v- [GAIN=] [HEAD=] [GBW=]
+                        elements += Element.OpAmp(t[1], t[2], t[3], t[4], t[5], opt("GAIN") ?: 1e5, opt("HEAD") ?: 1.5, opt("GBW") ?: 1e6)
                     }
                     "V" -> {
                         sourceNets += t[1]
@@ -120,11 +136,11 @@ object SpiceNetlist {
         }
 
         // Power ports act as ideal supplies when no source part already drives that net.
-        val hasGround = elements.any { it.a == "0" || it.b == "0" }
+        val hasGround = elements.any { "0" in it.terminals }
         for (net in nets.keys) {
             val volts = railVolts(net) ?: continue
             if (GROUND.matches(net) || net in sourceNets || !hasGround) continue
-            if (!elements.any { it.a == net || it.b == net }) continue
+            if (elements.none { net in it.terminals }) continue
             elements += Element.VoltageSource(net, "0") { volts }
         }
         if (elements.isNotEmpty() && !hasGround) problems += "no ground"

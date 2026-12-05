@@ -83,8 +83,9 @@ fun SimulatorScreen(design: Design) {
     var hidden by rememberSaveable { mutableStateOf(setOf<String>()) }
     var cursor by remember { mutableFloatStateOf(-1f) }
 
-    val run by produceState<Run>(Run.Idle, netlist, stop) {
-        value = if (netlist.elements.isEmpty() || netlist.problems.isNotEmpty()) Run.Idle else withContext(Dispatchers.Default) {
+    var acMode by rememberSaveable { mutableStateOf(false) }
+    val run by produceState<Run>(Run.Idle, netlist, stop, acMode) {
+        value = if (acMode || netlist.elements.isEmpty() || netlist.problems.isNotEmpty()) Run.Idle else withContext(Dispatchers.Default) {
             try {
                 Run.Done(SpiceSimulator(netlist.elements).transient(stop, stop / 1000.0) { !isActive })
             } catch (e: SimulationException) {
@@ -95,12 +96,29 @@ fun SimulatorScreen(design: Design) {
         }
     }
 
+    val ac by produceState<AcRun>(AcRun.Idle, netlist, acMode) {
+        value = if (!acMode || netlist.elements.isEmpty() || netlist.problems.isNotEmpty()) AcRun.Idle else withContext(Dispatchers.Default) {
+            try {
+                val sim = SpiceSimulator(netlist.elements)
+                AcRun.Done(sim.ac(sim.sweep(10.0, 1e6, 20)))
+            } catch (e: SimulationException) {
+                AcRun.Failed(e.message ?: "")
+            } catch (e: IllegalArgumentException) {
+                AcRun.Failed(e.message ?: "")
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(10.dp)) {
         if (netlist.elements.isEmpty()) {
             Text(stringResource(R.string.sim_empty), style = MaterialTheme.typography.bodyLarge)
             return@Column
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            FilterChip(!acMode, { acMode = false }, { Text(stringResource(R.string.sim_time)) })
+            FilterChip(acMode, { acMode = true }, { Text(stringResource(R.string.sim_ac)) })
+        }
+        if (!acMode) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Text(stringResource(R.string.sim_span), style = MaterialTheme.typography.labelLarge)
             FilterChip(spanChoice == -1, { spanChoice = -1 }, { Text(stringResource(R.string.sim_auto)) })
             SPANS.forEachIndexed { i, t -> FilterChip(spanChoice == i, { spanChoice = i }, { Text(eng(t, "s")) }) }
@@ -114,6 +132,25 @@ fun SimulatorScreen(design: Design) {
             }
         }
         val visible = nodes.filter { it !in hidden }
+        if (acMode) {
+            when (val r = ac) {
+                is AcRun.Failed -> Text(stringResource(R.string.sim_failed, r.message), color = MaterialTheme.colorScheme.error)
+                AcRun.Idle -> if (netlist.problems.isNotEmpty()) {
+                    Text(stringResource(R.string.sim_problems, netlist.problems.joinToString("; ")), color = MaterialTheme.colorScheme.error)
+                }
+                is AcRun.Done -> {
+                    BodePlot(r.points, nodes, visible)
+                    visible.firstOrNull()?.let { n ->
+                        val ref = r.points.first().db(n)
+                        val corner = r.points.firstOrNull { it.db(n) < ref - 3.0 }?.frequency
+                        Text(n + ": " + String.format(Locale.US, "%.1f dB", ref) + " @ " + eng(r.points.first().frequency, "Hz") +
+                            (corner?.let { "  ·  −3 dB @ " + eng(it, "Hz") } ?: ""), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            Text(stringResource(R.string.sim_ac_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Column
+        }
         when (val r = run) {
             is Run.Failed -> Text(stringResource(R.string.sim_failed, r.message), color = MaterialTheme.colorScheme.error)
             Run.Idle -> if (netlist.problems.isNotEmpty()) {
@@ -130,6 +167,38 @@ fun SimulatorScreen(design: Design) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(stringResource(R.string.sim_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private sealed interface AcRun {
+    data object Idle : AcRun
+    data class Done(val points: List<com.pcbstudio.engine.spice.AcPoint>) : AcRun
+    data class Failed(val message: String) : AcRun
+}
+
+/** Bode magnitude plot: dB against frequency on a logarithmic axis, one line per visible node. */
+@Composable
+private fun BodePlot(points: List<com.pcbstudio.engine.spice.AcPoint>, nodes: List<String>, visible: List<String>) {
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    Canvas(Modifier.fillMaxWidth().height(240.dp)) {
+        val w = size.width; val h = size.height
+        val logs = points.map { log10(it.frequency) }
+        val lo0 = logs.first(); val hi0 = logs.last()
+        val all = visible.flatMap { n -> points.map { it.db(n).coerceIn(-120.0, 120.0) } }
+        val dbLo = (all.minOrNull() ?: -60.0).let { kotlin.math.floor(it / 20) * 20 - 0.0 }
+        val dbHi = (all.maxOrNull() ?: 20.0).let { kotlin.math.ceil(it / 20) * 20 + 0.0 }.coerceAtLeast(dbLo + 20)
+        fun x(f: Double) = (w * (log10(f) - lo0) / (hi0 - lo0)).toFloat()
+        fun y(db: Double) = (h * (1.0 - (db - dbLo) / (dbHi - dbLo))).toFloat()
+        var d = dbLo
+        while (d <= dbHi) { drawLine(grid, Offset(0f, y(d)), Offset(w, y(d)), 1f); d += 20.0 }
+        var decade = kotlin.math.ceil(lo0)
+        while (decade <= hi0) { val xx = x(10.0.pow(decade)); drawLine(grid, Offset(xx, 0f), Offset(xx, h), 1f); decade += 1.0 }
+        visible.forEach { n ->
+            val color = Color(TRACE_COLORS[nodes.indexOf(n).coerceAtLeast(0) % TRACE_COLORS.size])
+            points.zipWithNext().forEach { (a, b) ->
+                drawLine(color, Offset(x(a.frequency), y(a.db(n).coerceIn(-120.0, 120.0))), Offset(x(b.frequency), y(b.db(n).coerceIn(-120.0, 120.0))), 3f, StrokeCap.Round)
+            }
+        }
     }
 }
 
