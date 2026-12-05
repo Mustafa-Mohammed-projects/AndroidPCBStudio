@@ -114,7 +114,7 @@ fun SimulatorScreen(design: Design) {
             Text(stringResource(R.string.sim_empty), style = MaterialTheme.typography.bodyLarge)
             return@Column
         }
-        Row(Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(!acMode, { acMode = false }, { Text(stringResource(R.string.sim_time)) })
             FilterChip(acMode, { acMode = true }, { Text(stringResource(R.string.sim_ac)) })
         }
